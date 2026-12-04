@@ -20,7 +20,8 @@ user-invocable: false
     - WebSearch, WebFetch
     - TaskCreate, TaskUpdate, TaskGet, TaskList
     - Task with Explore subagent
-- Instruct each subagent:
+- Include the story markdown's path in each subagent prompt, and instruct each subagent:
+  - Read the story's summary and Requirements as context for your task.
   - When installing dependencies, use the latest stable version, or a higher patch version within the existing minor if the project pins one.
   - After implementing UI according to UI design HTML files, verify by taking screenshots of both the UI and the design using `mcp__plugin_story-flow_chrome-devtools__navigate_page` and `mcp__plugin_story-flow_chrome-devtools__take_screenshot`.
   - For every source file created or modified, update the corresponding test file to achieve 100% coverage and ensure all linting warnings and errors are resolved.
