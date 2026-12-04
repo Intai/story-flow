@@ -39,6 +39,15 @@ A Claude plugin for collaborative product and UI design exploration. This plugin
    1. Groom, refine, and confirm the story points with the team before continuing to development.
    2. Continue on story-flow [step 1](https://github.com/Intai/story-flow#steps) to create the technical story markdown according to the designs and team discussions.
 
+### Outside the Workflow
+
+- **Refine stories to be ready** \
+  Prompt: \
+  `/refine-stories STORY-123 STORY-456` to refine stories, or \
+  `/refine-stories EPIC-120` to refine the stories under an epic.
+
+  Review each user story as a business analyst would, against a Definition of Ready. After your approval, Claude improves the descriptions and acceptance criteria, and posts open questions as comments for the BA or product owner. Define your team's own Definition of Ready in a project-level `refine-ready-stories` skill to override the default.
+
 ### Installation
 
 Add the marketplace to Claude Code:
