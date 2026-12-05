@@ -125,12 +125,12 @@ Create a story markdown with the following structure:
     - [Behaviour that holds for any data]
   - Stubbed [request], for behaviour that needs specific data and for visual regression scenarios:
     - [Behaviour that needs specific data]
-- Use backend-developer subagent to [task description] @path/to/file.js. [Contract or decision the implementer can't derive].
+- Use backend-developer subagent to [task description] @path/to/file.js. [Requirement, contract or decision the implementer can't derive].
   - [Risk: reason]
 - Use frontend-developer subagent to [task description] @path/to/component.jsx.
-  - [Contract or decision the implementer can't derive].
-  - [Contract or decision the implementer can't derive].
-  - [Contract or decision the implementer can't derive].
+  - [Requirement, contract or decision the implementer can't derive].
+  - [Requirement, contract or decision the implementer can't derive].
+  - [Requirement, contract or decision the implementer can't derive].
 - Use qa-tester subagent to verify the implementation meets the acceptance criteria by executing all BDD scenarios @path/to/feature.feature via the /execute-scenario command. If any scenario fails, fix the implementation with the appropriate developer subagent and re-run until every scenario passes.
 ```
 
@@ -139,13 +139,14 @@ Create a story markdown with the following structure:
   - Agent assignment (`Use backend-developer subagent to`, `Use frontend-developer subagent to`, `Use mobile-developer subagent to`, `Use qa-tester subagent to`)
   - Clear action description
   - Specific file path(s) using `@path/to/file` format
-  - Only the technical details the implementer can't derive from the requirements, the Figma design or the codebase, each stated as an instruction:
+  - Only the technical details the implementer can't derive from the Figma design or the codebase, each stated as an instruction:
+    - The requirements this task enforces, even though they repeat the Requirements section
     - Contracts other tasks or the BDD scenarios depend on: function names and signatures, file paths, API request and response fields, schema fields, test ids
     - Decisions: the chosen approach, a resolved Discuss or Risk marker, a deviation from the existing pattern or from the Figma design
     - Pitfalls the codebase would lead the implementer into, such as an existing component that looks reusable but isn't, a field that looks like the right signal but isn't, or a test fixture whose defaults don't fit
     - Existing modules to reuse or follow
     - Give the reason or evidence behind an instruction only when the instruction would otherwise look like a mistake, and then in one short clause
-    - Leave out restated requirements, code style (e.g. pure function, no side effects), general conventions (naming, folder structure, component library), styling and layout as shown in Figma, unit test cases, line numbers, references to other tickets or stories, comment and doc-comment wording, and work the task doesn't do unless it guards against a pitfall. Out-of-scope notes belong in Requirements
+    - Leave out code style (e.g. pure function, no side effects), general conventions (naming, folder structure, component library), styling and layout as shown in Figma, unit test cases, line numbers, references to other tickets or stories, comment and doc-comment wording, and work the task doesn't do unless it guards against a pitfall
   - The Figma link of each frame a frontend-developer or mobile-developer task builds or changes, matched by `node-id`. Every Figma link from Phase 1 appears on at least one task
 - Group related work into single tasks when appropriate
 - Keep each task to a single line stating one action; a line running past a couple of sentences is carrying detail to cut. Only when it carries three or more separate technical details, move them into nested bullets under the task line for readability, keeping the agent assignment on the line itself. Risk and Discuss markers are always nested bullets and do not count toward the three, and neither do scenario ideas
@@ -244,7 +245,7 @@ As a user, I want to update my profile name so that my account details are accur
 ## Tasks
 
 - Use qa-tester subagent to plan BDD scenarios @src/account/docs/update-profile-name.feature.
-- Use backend-developer subagent to create `validateDisplayName(name)`, returning an error message or null, in @src/account/utils/validation.js.
+- Use backend-developer subagent to create `validateDisplayName(name)`, returning an error message or null for a name over 100 characters, in @src/account/utils/validation.js.
 - Use backend-developer subagent to add `displayName: String` field to user schema @src/account/schemas/user-schema.js. Use `validateDisplayName` from @src/account/utils/validation.js.
   - [Risk: changes the user schema shared by every account API; check existing records without displayName still load]
 - Use backend-developer subagent to update user update API to handle displayName @src/account/api/user-api.js.
