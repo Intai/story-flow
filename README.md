@@ -18,6 +18,7 @@ This workflow leverages Claude Code to automate and streamline software developm
 1. 🤖🧠 **Create the technical story markdown** \
    Prompt in **plan mode**: \
    `/draft-story @path/to/story.md PROJ-123` to draft from a story tracker, or \
+   `/draft-story @path/to/story.md PROJ-123 PROJ-124` to draft from several tickets, or \
    `/draft-story @path/to/story.md "feature description"` to draft from a feature description, or \
    `/draft-story @path/to/story.md` to draft according to a plan discussed with Claude.
 
@@ -46,8 +47,10 @@ This workflow leverages Claude Code to automate and streamline software developm
    ```
 
 2. 🤖🧠 **Review the story markdown** \
-   Prompt: `/review-story @path/to/story.md PROJ-123` starting from **plan mode**. \
-   This checks the story markdown, optionally against the story in your story tracker.
+   Prompt starting from **plan mode**: \
+   `/review-story @path/to/story.md PROJ-123` to review a story, or \
+   `/review-story @path/to/feature-1-slice-story.md PROJ-123 PROJ-124` to review every slice of a split story together. \
+   This checks the story markdown, optionally against the stories in your story tracker.
 
    Exit **plan mode** to discuss the findings one at a time, incorporating or skipping each one, to refine the story markdown into a well-defined and detailed technical design.
 
