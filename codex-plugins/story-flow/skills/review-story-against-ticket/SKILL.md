@@ -9,17 +9,18 @@ user-invocable: false
 ## Instructions
 
 - When no ticket ID is given, skip to reading the local story markdown and review it without story tracker comparison.
-- Fetch the story by its ticket ID (e.g. PROJ-123, 86d2uf1mh, 4821, AB#4821) using the project's story tracker MCP tools (Jira, ClickUp, Azure DevOps), to retrieve the complete story details including type, description, acceptance criteria, subtasks and Figma links (any `figma.com` URL, searching the ticket's comments, custom fields and attachments as well as its description), and download its attachments. If no story tracker MCP tool is available, tell the developer the project has no story tracker MCP server configured (`/mcp` to check status) and ask them to paste the story details or drop the ticket argument — never guess at the story content.
+- Fetch the story by its ticket ID (e.g. PROJ-123, 86d2uf1mh, 4821, AB#4821) using the project's story tracker MCP tools (Jira, ClickUp, Azure DevOps), to retrieve the complete story details including type, description, acceptance criteria, subtasks and Figma links (any `figma.com` URL, searching the ticket's comments, custom fields and attachments as well as its description), and download its attachments, for every ticket ID given. If no story tracker MCP tool is available, tell the developer the project has no story tracker MCP server configured (`/mcp` to check status) and ask them to paste the story details or drop the ticket argument — never guess at the story content.
+- With more than one ticket, pool their requirements and Figma links, and compare the story against the pooled set.
 - Treat the ticket as a bug when its type is `Bug`, `Defect`, `Incident` or equivalent, or when it carries steps to reproduce with actual and expected behaviour.
 - For a bug ticket, also extract the steps to reproduce, and the actual and expected behaviour. Review the downloaded attachments for details the description omits.
 - If the ticket is a bug, reproduce it before reviewing. Follow its steps to reproduce by driving the app with `mcp__plugin_story-flow_playwright__*` tools, or `mcp__plugin_story-flow_appium__*` for a mobile app. Navigate relative to the base URL from `BASE_URL`, falling back to `use.baseURL` in the project's @playwright.config.js. Note the failing step, the actual behaviour and any console or network errors.
 - If the bug does not reproduce, carry on reviewing and report it as a finding for the developer to confirm the environment, version, account or seed data.
 - Read the local story markdown file using the Read tool.
-- When the story is named `[feature]-[index]-[slice]-story.md`, also read its sibling slices: the files in the same directory named `[feature]-[n]-*-story.md`.
+- When the story is named `[feature]-[index]-[slice]-story.md`, review it together with its sibling slices, the files in the same directory named `[feature]-[n]-*-story.md`: compare the tickets against all slices together, name the slice file in every finding, and apply each fix to that file.
 - Compare the story content against the markdown file and identify discrepancies.
 - Review the following aspects:
-  - **Requirements Completeness**: Verify all acceptance criteria and requirements from the story are documented in the markdown. A ticket requirement that a sibling slice carries is not a gap; name that sibling in the summary instead of raising it as a finding.
-  - **Slice Boundaries** (sibling slices only, with or without a ticket ID):
+  - **Requirements Completeness**: Verify all acceptance criteria and requirements from the story are documented in the markdown. For a split story, a requirement is covered when any slice carries it.
+  - **Slice Boundaries** (split stories only, with or without a ticket ID):
     - Flag any requirement that more than one slice carries.
     - Flag a slice that isn't vertical, judged by the criteria in `draft-story-markdown` Phase 3, such as one slice holding the backend tasks and another the frontend, or a slice whose behaviour can't be observed or verified without a slice with a higher index.
     - Flag a task that rebuilds something the opening line says a lower-indexed slice builds, and an opening line that names something no lower-indexed slice builds.
@@ -36,7 +37,7 @@ user-invocable: false
 - Then work the agenda one finding per message: what the story says, what the source says, what you propose — and wait for the developer's reply before raising the next. Apply a finding to the story markdown once they confirm it, written as an instruction to implement — never the alternatives considered, the reasoning, or the discussion that led to it; drop it without re-arguing if they reject it, and move on if they defer. Never batch the discussion into one message, into a plan, or into a single request to approve everything; if the developer asks for all of them applied at once, do that and say so.
 - Highlight any requirements from the story that are not reflected in the markdown.
 - Note any tasks in the markdown that don't map to the story requirements.
-- **Task Implementation Summary**: For each task in the markdown, provide a summary of what will be implemented:
+- **Task Implementation Summary**: For each task in the markdown, grouped by slice for a split story, provide a summary of what will be implemented:
   - Describe the key changes, features, or components that will be built
   - **Codebase Verification**:
     - For files to modify: Confirm they exist and identify relevant code sections
@@ -55,3 +56,4 @@ user-invocable: false
 - Validate that @path/to/story.md matches the requirements for 4821
 - Check if the story file matches PROJ-123
 - Review @path/to/invoices-2-export-csv-story.md against story PROJ-123
+- Review @path/to/invoices-1-list-story.md against PROJ-123 and PROJ-124
