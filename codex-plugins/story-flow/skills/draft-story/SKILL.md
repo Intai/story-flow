@@ -14,4 +14,4 @@ Load skills in this order:
 
 Confirm which skills are loaded before continuing with the draft.
 
-If a ticket ID is present, draft the story markdown from that ticket. If a feature description is present, draft the story markdown from that description. If neither is present, draft according to the plan.
+If one or more ticket IDs are present, draft the story markdown from those tickets. If a feature description is present, draft the story markdown from that description. If neither is present, draft according to the plan.
