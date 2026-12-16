@@ -233,7 +233,7 @@ If a requirement cannot be mapped to specific files:
    Please review the draft and let me know if you'd like any changes before I save it.
    ```
 
-5. **Write the file** only after the developer confirms, asking once for all slices when split, then point them to `story-flow:review-story` for each file, starting with the first slice, as the next step, followed by `story-flow:analyze-tasks` once the review is done.
+5. **Write the file** only after the developer confirms, asking once for all slices when split, then point them to `story-flow:review-story` as the next step, with the first slice when split, which reviews every slice together, followed by `story-flow:analyze-tasks` for each file once the review is done.
 
 ## Example Output
 
