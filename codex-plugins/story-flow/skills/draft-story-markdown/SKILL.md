@@ -20,9 +20,9 @@ This skill helps developers create technical story markdown by:
 
 #### Option A: Ticket ID provided
 
-When the input is a ticket ID (matching a pattern like `PROJ-123`, `86d2uf1mh`, `4821`, `AB#4821`). A bare integer is always a ticket ID, never a feature description:
+When the input is one or more ticket IDs (matching a pattern like `PROJ-123`, `86d2uf1mh`, `4821`, `AB#4821`). A bare integer is always a ticket ID, never a feature description:
 
-- Use the project's story tracker MCP tools (Jira, ClickUp, Azure DevOps) to fetch the story by its ticket ID and download its attachments. If no story tracker MCP tool is available, tell the developer the project has no story tracker MCP server configured (`/mcp` to check status) and ask them to paste the story details or provide a feature description instead — never guess at the story content.
+- Use the project's story tracker MCP tools (Jira, ClickUp, Azure DevOps) to fetch the story by its ticket ID and download its attachments, for every ticket ID given. If no story tracker MCP tool is available, tell the developer the project has no story tracker MCP server configured (`/mcp` to check status) and ask them to paste the story details or provide a feature description instead — never guess at the story content.
 - Extract:
   - Type (Story, Task, Bug/Defect, etc.)
   - Summary (user story statement)
@@ -31,6 +31,7 @@ When the input is a ticket ID (matching a pattern like `PROJ-123`, `86d2uf1mh`, 
   - Subtasks (if any)
   - Figma links (any `figma.com` URL, keeping its `node-id`), searching the ticket's comments, custom fields and attachments as well as its description
   - Steps to reproduce, actual and expected behaviour (bug tickets)
+- With more than one ticket, pool everything extracted into one set of requirements for one story, noting the ticket each requirement comes from. Merge requirements that repeat across tickets into one, and note requirements that contradict each other for Phase 5.
 - Fetch each Figma link with `mcp__plugin_story-flow_figma__get_design_context` and `mcp__plugin_story-flow_figma__get_screenshot`, and note its frame and component names for Phase 4. If the fetch fails, keep the link for the tasks anyway and tell the developer to check the Figma MCP login (`/mcp`).
 - Treat the ticket as a bug when its type is `Bug`, `Defect`, `Incident` or equivalent, or when it carries steps to reproduce with actual and expected behaviour.
 - If the ticket is a bug, reproduce it before drafting. Follow its steps to reproduce by driving the app with `mcp__plugin_story-flow_playwright__*` tools, or `mcp__plugin_story-flow_appium__*` for a mobile app. Navigate relative to the base URL from `BASE_URL`, falling back to `use.baseURL` in the project's @playwright.config.js. Note the failing step, the actual behaviour and any console or network errors, and use them to inform the exploration keywords in Phase 2 and the tasks in Phase 4.
@@ -97,11 +98,12 @@ Provide specific file paths and patterns discovered.
 ### Phase 3: Size the Story
 
 - Estimate the draft from the requirements and the exploration. Offer a split when it would have more than 8 tasks, or when its requirements contain two or more observable behaviours that can each ship alone.
+- With more than one ticket, size the pooled requirements as one draft. Never size each ticket alone and then merge them: tickets that are each small can add up to a story that needs splitting.
 - Split vertically. Each slice delivers one behaviour its consumer can observe through the system's outer interface (a UI flow, an API endpoint, a CLI command, a published event, a job's output), end to end through every layer it needs. A slice qualifies when its own BDD scenarios pass with only the earlier slices merged, and merging it leaves nothing half-wired. Never split by layer (e.g. a backend story and a frontend story) or by task type.
 - Cut along workflow steps, business rule variations, data or interface variations, or the happy path before its edge cases and errors.
 - Order the slices so the first builds the shared foundation (route, schema, API client, shared utility) and later slices build on it.
 - Each requirement belongs to exactly one slice. Each Figma link appears on at least one slice.
-- Use AskUserQuestion to propose the slices, giving each a one-line outcome and its requirements, with "Keep as one story" as an option. Draft one story unless the developer accepts the split.
+- Use AskUserQuestion to propose the slices, giving each a one-line outcome and its requirements, with "Keep as one story" and its task count as an option. Draft one story unless the developer accepts the split.
 
 ### Phase 4: Generate Draft
 
@@ -133,6 +135,8 @@ Create a story markdown with the following structure:
   - [Requirement, contract or decision the implementer can't derive].
 - Use qa-tester subagent to verify the implementation meets the acceptance criteria by executing all BDD scenarios @path/to/feature.feature via the /execute-scenario command. If any scenario fails, fix the implementation with the appropriate developer subagent and re-run until every scenario passes.
 ```
+
+With more than one ticket, write one summary covering them all, followed by a `Tickets: PROJ-1, PROJ-2` line.
 
 **Task guidelines:**
 - Each task should have:
@@ -213,6 +217,7 @@ If a requirement cannot be mapped to specific files:
    - Tasks where file paths were uncertain (marked with assumptions)
    - Requirements that may need clarification
    - Any gaps between the story acceptance criteria and generated tasks
+   - Requirements merged or contradicting across tickets, when there is more than one
    - Any Figma link from Phase 1 that no task references
    - Tasks marked [Risk: …] or [Discuss: …], to resolve and delete before implementing
 
@@ -262,5 +267,6 @@ As a user, I want to update my profile name so that my account details are accur
 - Generate technical story for PROJ-789 @src/feature/docs/story.md
 - Draft PROJ-100 to @path/to/output.md
 - Draft story for PROJ-123 and split it if it's too big
+- Draft story for PROJ-123, PROJ-124 and PROJ-125
 - Draft story for "Add dark mode support to the settings page"
 - Draft story for "Implement user profile image upload"
