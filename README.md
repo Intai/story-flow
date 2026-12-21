@@ -20,7 +20,8 @@ This workflow leverages Claude Code to automate and streamline software developm
    `/draft-story @path/to/story.md PROJ-123` to draft from a story tracker, or \
    `/draft-story @path/to/story.md PROJ-123 PROJ-124` to draft from several tickets, or \
    `/draft-story @path/to/story.md "feature description"` to draft from a feature description, or \
-   `/draft-story @path/to/story.md` to draft according to a plan discussed with Claude.
+   `/draft-story @path/to/story.md` to draft according to a plan discussed with Claude, or \
+   `/draft-story PROJ-123` to draft from a story tracker, saving where the draft suggests.
 
    The draft is a starting point—your review turns it into the technical design.
 
@@ -140,6 +141,18 @@ This workflow leverages Claude Code to automate and streamline software developm
   `/retrofit-scenarios @path/to/file.feature "feature description"`, or \
   `/retrofit-scenarios @path/to/file.feature @path/to/source1 @path/to/source2/*`
 
+- **Run the whole workflow autonomously** \
+  Prompt in **auto mode**: \
+  `/deliver-story PROJ-123` to deliver a story from a story tracker, or \
+  `/deliver-story PROJ-123 PROJ-124` to deliver from several tickets, or \
+  `/deliver-story "feature description"` to deliver from a feature description.
+
+  Runs steps 1–9 with no stop for humans, for stories that are ready. It drafts the story markdown, accepting a slice split if one is proposed, and reviews it. It settles every discussion point and risk by having one subagent propose an approach backed by evidence from the codebase while a fresh subagent tries to break it. It then analyzes task dependencies, commits the story markdown as the branch's first commit, and implements the story. Finally it records the scenarios as Playwright specs, opens the pull request and prepares it for review.
+
+  Skips the design pull request (step 4): the team reviews the design in the final pull request instead. Its "Autonomous decisions" section lists every decision the run made and flags the ones its subagents disputed. A pull request with an unresolved blocker opens as a draft titled `[Blocked]`. It never merges.
+
+  Needs every tool listed in the prerequisites, already authenticated: the story tracker MCP, the code host CLI (e.g. `gh`) and the Playwright MCP with `BASE_URL`. To run it from a pipeline: `claude -p "/deliver-story PROJ-123" --permission-mode auto`.
+
 ### Extension
 
 Extend the workflow with your own domain knowledge by adding custom skills. \
@@ -152,6 +165,7 @@ Example:
 - `.claude/skills/plan-bdd-scenarios/SKILL.md`
 - `.claude/skills/execute-bdd-scenario/SKILL.md`
 - `.claude/skills/prepare-implementation-review-comments/SKILL.md`
+- `.claude/skills/deliver-story-end-to-end/SKILL.md`
 - `.claude/skills/create-epic-stories/SKILL.md`
 
 ### Installation
