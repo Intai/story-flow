@@ -84,15 +84,9 @@ export function parseTaskGroups(markdown: string): ParsedGroup[] {
   return groups.filter(group => group.tasks.length > 0)
 }
 
-export function parseTaskResult(text: string): TaskResult {
-  if (/\bfailed\b/i.test(text)) return 'failed'
-  if (/\bcompleted\b/i.test(text)) return 'completed'
-
-  return 'unknown'
-}
-
-// A turn's answer is a verdict only when it leads with one, as the skill asks; a turn that waits on
-// agents of its own may mention a failure it is still fixing.
+// A report or a turn's answer is a verdict only when it leads with one, as the skill asks: a report
+// may go on to mention "failed" in passing, and a turn that waits on agents of its own may mention a
+// failure it is still fixing.
 export function parseTaskVerdict(text: string): TaskResult {
   const verdict = /^\W*(completed|failed)\b/i.exec(text.trim())?.[1]?.toLowerCase()
 

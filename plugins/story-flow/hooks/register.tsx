@@ -34,7 +34,6 @@ import {
   parseStoryDispatches,
   parseTaskGroups,
   parseTaskNumber,
-  parseTaskResult,
   parseTaskVerdict,
 } from './story-pane/parse'
 import type { TaskResult } from './story-pane/parse'
@@ -311,7 +310,7 @@ async function finishTaskDispatch($: EngineInterface, number: number, ran: Agent
   if (ran.deny !== undefined || ran.isError === true) {
     await settleTask($, number, 'failed')
   } else if (report !== undefined) {
-    await settleTask($, number, parseTaskResult(report))
+    await settleTask($, number, parseTaskVerdict(report))
   } else if (agentId !== undefined) {
     await update($, storyRun, active => (active === null ? null : assignTaskAgent(active, number, agentId)))
   }
@@ -321,7 +320,7 @@ async function settleTaskByAgent($: EngineInterface, agentId: string, report: st
   const current = await read($, storyRun)
   const task = current === null ? undefined : findTaskByAgent(current, agentId)
 
-  if (task !== undefined) await settleTask($, task.number, parseTaskResult(report))
+  if (task !== undefined) await settleTask($, task.number, parseTaskVerdict(report))
 }
 
 async function closeStoryTurn($: EngineInterface, e: SubagentTurn) {

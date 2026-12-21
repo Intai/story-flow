@@ -5,7 +5,6 @@ import {
   parseStoryDispatches,
   parseTaskGroups,
   parseTaskNumber,
-  parseTaskResult,
   parseTaskVerdict,
 } from './parse'
 import {
@@ -123,19 +122,17 @@ describe('parseTaskGroups', () => {
   })
 })
 
-describe('parseTaskResult', () => {
-  test('reads completed and failed replies', () => {
-    expect([parseTaskResult('completed'), parseTaskResult('failed: lint errors'), parseTaskResult('ok')]).toEqual([
-      'completed',
-      'failed',
-      'unknown',
-    ])
-  })
-})
-
 describe('parseTaskVerdict', () => {
   test('reads a reply that leads with completed or failed', () => {
     expect([parseTaskVerdict('completed'), parseTaskVerdict('failed: lint errors')]).toEqual(['completed', 'failed'])
+  })
+
+  test('reads a report that leads with completed and later mentions failed in passing', () => {
+    expect(parseTaskVerdict('completed\n\nNotes: none of these failed a scenario.')).toBe('completed')
+  })
+
+  test('reads a reply without a leading verdict as unknown', () => {
+    expect(parseTaskVerdict('ok')).toBe('unknown')
   })
 
   test('passes over a turn that mentions a failure it is still fixing', () => {
