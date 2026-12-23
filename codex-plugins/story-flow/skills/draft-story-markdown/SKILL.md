@@ -195,7 +195,7 @@ When the story has Figma links:
 - A later slice opens, under its summary, with one line naming what an earlier slice already builds, so its tasks don't rebuild it.
 - Do not add ordering annotations between stories.
 
-### Phase 4b: Handle Unknown Files
+#### Handle unknown files
 
 If a requirement cannot be mapped to specific files:
 
