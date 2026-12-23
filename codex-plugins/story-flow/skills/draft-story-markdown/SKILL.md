@@ -53,6 +53,8 @@ When the input is a feature description (not a ticket ID):
 
 ### Phase 2: Explore Codebase
 
+Before exploring, list the repositories in scope: the current one, plus any additional workspace or writable directories in your environment context and related repositories you know of that the requirements could touch, such as the backend API behind a frontend feature. Don't rely on the Explore agent knowing them; give it their absolute paths in the prompt. If a related repository isn't available locally, tell the developer and carry on; never assume it doesn't exist.
+
 Use a **single comprehensive Explore agent** (Task tool with `subagent_type: Explore`) to discover:
 
 1. **Project structure and conventions**
@@ -83,6 +85,9 @@ Use a **single comprehensive Explore agent** (Task tool with `subagent_type: Exp
 **Exploration prompt template:**
 ```
 Explore the codebase to help draft a story for: [SUMMARY FROM STORY TRACKER OR FEATURE DESCRIPTION]
+
+Repositories to explore:
+- [ABSOLUTE PATH]: [ROLE, e.g. frontend, backend API]
 
 Find:
 1. Project structure - how are features organized?
