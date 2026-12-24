@@ -18,6 +18,7 @@ user-invocable: false
 Read each story as a business analyst, not an implementer. Check it against the project-level Definition of Ready if one is defined, otherwise this default:
 - Summary states who, what and why as a user story
 - Acceptance criteria are testable, cover the happy path, errors and edge cases, and contradict neither the designs nor sibling stories
+- New, changed and kept behaviour are told apart. When a story replaces or extends something existing, "same as today" or "only looks different" names the behaviours kept, and acceptance criteria state what the new one does everywhere it can now be used, including what the old one showed or did only in its own place
 - Design references link the exact screens or frames
 - High-level technical decisions that affect security, performance, data integrity, compatibility, maintainability or readability are stated, never code-level details such as files, functions or libraries
 - Dependencies on other stories are linked
@@ -28,10 +29,12 @@ Read each story as a business analyst, not an implementer. Check it against the 
 
 Mark each item met, fixable from the story, epic, siblings and designs, or needing the BA or product owner.
 
+Never assume existing behaviour is kept, or dropped, because the story doesn't say. Mark it as needing the BA or product owner.
+
 ## Phase 3: Propose Improvements
 
 - For each fixable item, draft the rewritten section, citing where it came from. Never invent requirements none of them state.
-- For each item needing the BA or product owner, draft a concise question as a comment.
+- For each item needing the BA or product owner, draft a concise question as a comment. For existing behaviour the story leaves unsettled, name the behaviour, where it applies today and where the new feature could apply it, and ask which is intended.
 - Flag a story whose scope changed enough to need re-pointing, without re-pointing it.
 
 ## Phase 4: Review
