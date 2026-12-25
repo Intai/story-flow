@@ -16,14 +16,16 @@ This workflow leverages Claude Code to automate and streamline software developm
 ### Steps
 
 1. 🤖🧠 **Create the technical story markdown** \
-   Prompt in **plan mode**: \
+   Prompt in **auto mode**: \
    `/draft-story @path/to/story.md PROJ-123` to draft from a story tracker, or \
    `/draft-story @path/to/story.md PROJ-123 PROJ-124` to draft from several tickets, or \
    `/draft-story @path/to/story.md "feature description"` to draft from a feature description, or \
-   `/draft-story @path/to/story.md` to draft according to a plan discussed with Claude, or \
-   `/draft-story PROJ-123` to draft from a story tracker, saving where the draft suggests.
+   `/draft-story @path/to/story.md` to draft according to a plan first discussed in **plan mode**, or \
+   `/draft-story PROJ-123` to draft from a story tracker, saving where the draft chooses.
 
    The draft is a starting point—your review turns it into the technical design.
+
+   > 💡 **Prefer reading in the browser?** `/open-story @path/to/story.md` renders the draft with its discussion points and risks highlighted. Reply to them, or comment on any selected text, to refine the draft without leaving the page.
 
    **Important:**
    - Include a QA task to plan BDD scenarios.

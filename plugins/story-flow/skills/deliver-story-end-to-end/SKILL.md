@@ -26,7 +26,8 @@ Every phase invokes an existing story-flow command through the Skill tool: `stor
 - Running `/deliver-story` authorizes this run to create a branch, commit, push and open one pull request. Never merge, force-push or rewrite history.
 - Start every commit message with the ticket IDs, e.g. `PROJ-123 Add technical design`, or `PROJ-123 PROJ-124 …` for several tickets. With no ticket, write the message without a prefix.
 - Wherever an invoked command would ask the developer, apply these defaults instead, and never use AskUserQuestion:
-  - The story markdown path: save to the path the draft suggests, one per slice when split, without confirming.
+  - The story markdown path: save to the path the draft chooses, one per slice when split, without confirming.
+  - Opening the story in the browser: skip it, as nobody is there to read it.
   - A slice split proposed by the draft: accept it, and draft each slice as `[feature]-[index]-[slice]-story.md`. Every later phase works on all the slices together.
   - A Figma link missing for a UI change, a missing story tracker MCP server, or a description too vague to draft from: stop and report it.
   - Any other question: decide it as Phase 2 settles a `[Discuss: …]` marker, and log it.
@@ -47,7 +48,7 @@ Every phase invokes an existing story-flow command through the Skill tool: `stor
    - A **proposer** subagent reads the story and the codebase, editing nothing, and picks one approach. It backs the choice with evidence: the file:line of the existing pattern it follows, the callers affected, the schema or contract involved. For a Risk, it proposes a safeguard: a technical detail on the task or a regression scenario idea.
    - A **challenger** subagent, fresh and editing nothing, gets the marker, the proposed approach and the evidence paths, but not the proposer's reasoning. It tries to break the proposal: a caller the proposal misses, an existing pattern that contradicts it, a reading of the requirement it doesn't meet. It returns `accept`, or `counter` with its own evidence.
    - On `counter`, run one more proposer and challenger exchange, giving the proposer the counter-evidence. If they still disagree, choose the option with the smaller blast radius that follows the existing pattern, and log it as `disputed`.
-   - Write the chosen approach into the task as an instruction, without alternatives or reasoning, and delete the marker. Log the decision.
+   - Write the chosen approach into the task as an instruction, or reword the requirement the marker sits under and update any task it affects, without alternatives or reasoning, and delete the marker. Log the decision.
 
 **Round 2: confirmation**
 - Skip it when round 1 ended with ✅ Doable and no marker.

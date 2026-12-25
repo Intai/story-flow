@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Story review</title>
+<style nonce="{{nonce}}">
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#ffffff, #17191c);
+    --panel: light-dark(#f5f6f7, #1f2226);
+    --raised: light-dark(#ffffff, #282c31);
+    --text: light-dark(#1f2328, #e4e6e9);
+    --muted: light-dark(#5b636d, #a0a8b2);
+    --line: light-dark(#dde0e4, #363b42);
+    --accent: light-dark(#0b5cad, #7db8f5);
+    --on-accent: light-dark(#ffffff, #10151b);
+    --code: light-dark(#eef0f2, #2b3036);
+    --quote: light-dark(#cfe3f8, #234567);
+    --risk: light-dark(#a3341c, #ff9d85);
+    --risk-fill: light-dark(#fdf0ec, #38231e);
+    --discuss: light-dark(#6a4a00, #f0c560);
+    --discuss-fill: light-dark(#fdf5df, #342b17);
+    --top: 51px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .layout { --side: 0px; display: grid; grid-template-columns: var(--side) minmax(0, 1fr) 420px; grid-template-rows: var(--top) auto; min-height: 100vh; }
+  .layout.is-collapsed { grid-template-columns: var(--side) minmax(0, 1fr); }
+  .layout.has-sidebar { --side: 230px; }
+  .layout:not(.has-sidebar) .sidebar { display: none; }
+  /* Spans both rows: a sticky element stays within its grid area, and its own row would hold it still. */
+  .top { grid-area: 1 / 1 / 3 / 3; align-self: start; position: sticky; top: 0; z-index: 3; display: flex; align-items: stretch; gap: 20px; height: var(--top); padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--page); }
+  /* Room for the collapsed panel's bar at its widest. */
+  .is-collapsed .top { padding-right: 370px; }
+  .slices { display: flex; gap: 4px; min-width: 0; margin-left: -12px; overflow-x: auto; scrollbar-width: none; }
+  .slices button { flex: none; padding: 0 12px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-size: 14px; }
+  .slices button:hover { color: var(--text); }
+  .slices button:focus-visible { outline-offset: -3px; }
+  .slices button[aria-pressed="true"] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+  .file { flex: 1 1 0; min-width: 0; margin: 0; align-self: center; color: var(--muted); font: 13px/1.5 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slices:not([hidden]) + .file { padding-left: 20px; border-left: 1px solid var(--line); }
+
+  .sidebar { grid-area: 2 / 1; align-self: start; position: sticky; top: var(--top); display: flex; flex-direction: column; height: calc(100vh - var(--top)); }
+  .outline { flex: 1; min-height: 0; overflow-y: auto; padding: 31px 8px 32px 24px; font-size: 14px; line-height: 1.4; }
+  .outline a { display: flex; padding: 4px 8px; border-radius: 4px; color: var(--muted); text-decoration: none; }
+  .outline .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The two icons differ in width, so each is centred in a slot of its own. */
+  .outline .flag { flex: none; width: 16px; text-align: center; font-weight: 700; }
+  .outline .label + .flag { margin-left: 6px; }
+  .outline a:hover { color: var(--text); background: var(--panel); }
+  .outline .level-2 { margin-top: 8px; color: var(--text); font-weight: 600; }
+  /* With the padding above, the first title shares a line with the story's first words. */
+  .outline a:first-child { margin-top: 0; }
+  .outline .level-3, .outline .item-link { padding-left: 20px; }
+
+  .icon-button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); }
+  .icon-button:hover { color: var(--text); background: var(--panel); }
+  .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #theme { align-self: flex-end; margin: 8px; }
+  /* The icon, not the space around it, lines up with the row's padding. */
+  #toggle-sidebar { align-self: center; margin: 0 -7px; }
+
+  main { grid-area: 2 / 2; padding: 32px 40px 50vh; min-width: 0; }
+  .column { max-width: 100ch; margin: 0 auto; }
+
+  .summary { margin-bottom: 32px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .summary summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+  /* Drawn here, as each browser leaves a different gap after its own triangle. */
+  .summary summary::-webkit-details-marker { display: none; }
+  .summary summary::before { content: ""; flex: none; width: 10px; height: 9px; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .summary:not([open]) summary::before { width: 9px; height: 10px; margin-right: 1px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  .summary ul { margin: 8px 0 0; padding: 0; list-style: none; }
+  .summary li { margin: 4px 0; }
+  .summary a { display: block; padding: 4px 0; color: var(--text); text-decoration: none; font-size: 15px; line-height: 1.45; }
+  .summary a:hover { text-decoration: underline; }
+  .tag { margin-right: 6px; font-weight: 700; }
+  .tag-risk { color: var(--risk); }
+  .tag-discuss { color: var(--discuss); }
+
+  /* Set here, not as the page's scroll padding, which would scroll it when a button in the top row takes focus. */
+  .column :is(a, button, summary, [data-line]) { scroll-margin-top: calc(var(--top) + 8px); }
+  .prose { overflow-wrap: break-word; }
+  .prose h1, .prose h2, .prose h3, .prose h4 { line-height: 1.25; margin: 1.8em 0 0.6em; text-wrap: balance; }
+  .prose > :first-child { margin-top: 0; }
+  .prose h1 { font-size: 28px; }
+  .prose h2 { font-size: 23px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .prose h3 { font-size: 19px; }
+  .prose h4 { font-size: 16px; }
+  .prose p { margin: 0 0 1em; }
+  .prose ul, .prose ol { margin: 0 0 1em; padding-left: 1.5em; }
+  .prose li { margin: 0.4em 0; }
+  .prose li > ul, .prose li > ol { margin: 0.4em 0; }
+  .prose li > p { margin: 0 0 0.4em; }
+  .prose code { padding: 1px 5px; border-radius: 4px; background: var(--code); font: 0.87em/1.5 var(--mono); overflow-wrap: anywhere; }
+  .prose code.path { padding: 0; background: none; color: var(--accent); }
+  .prose pre { margin: 0 0 1em; padding: 12px 16px; border-radius: 6px; background: var(--code); overflow-x: auto; }
+  .prose pre code { padding: 0; background: none; overflow-wrap: normal; }
+  .prose blockquote { margin: 0 0 1em; padding-left: 16px; border-left: 3px solid var(--line); color: var(--muted); }
+  .prose .table { margin: 0 0 1em; overflow-x: auto; }
+  .prose table { border-collapse: collapse; font-size: 15px; }
+  .prose th, .prose td { padding: 6px 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .prose th { background: var(--panel); }
+  .prose td code { overflow-wrap: normal; }
+  .prose hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+  /* The whole address stays in the text, so a selection still quotes it. */
+  .prose a { display: inline-block; max-width: min(38ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+  .prose li.task { position: relative; margin: 0 0 12px; padding: 14px 16px 14px 52px; border: 1px solid var(--line); border-radius: 8px; list-style: none; }
+  .prose ol:has(> .task), .prose ul:has(> .task) { padding-left: 0; }
+  .prose li.task::before { content: attr(data-task); position: absolute; left: 0; top: 14px; width: 40px; text-align: right; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .prose li.task > ul, .prose li.task > ol { margin-top: 8px; font-size: 15px; }
+  .lead { color: var(--muted); }
+  .agent { padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); font-size: 0.87em; font-weight: 600; white-space: nowrap; }
+
+  .prose .callout { position: relative; padding: 10px 44px 10px 38px; border-radius: 6px; }
+  .prose li.callout { list-style: none; margin-left: -1.5em; }
+  .prose li.task.callout { margin-left: 0; padding-left: 52px; }
+  .prose .callout-risk { background: var(--risk-fill); box-shadow: inset 0 0 0 1px var(--risk); }
+  .prose .callout-discuss { background: var(--discuss-fill); box-shadow: inset 0 0 0 1px var(--discuss); }
+  .prose .callout:not(.task)::before { position: absolute; left: 14px; top: 10px; font-weight: 700; }
+  .prose .callout-risk:not(.task)::before { content: "⚠"; color: var(--risk); }
+  .prose .callout-discuss:not(.task)::before { content: "?"; color: var(--discuss); }
+  .reply { position: absolute; right: 8px; top: 8px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 4px; background: var(--page); font-size: 13px; }
+  .prose .callout:has(> .reply) { padding-right: 72px; }
+  .reply::before { content: "Reply"; }
+  .callout-risk > .reply { color: var(--risk); }
+  .callout-discuss > .reply { color: var(--discuss); }
+  .arrived:not(h1, h2, h3), .arrived:is(h1, h2, h3)::before { animation: arrived 1.6s ease-out; }
+  /* A heading has no padding, so its colour lies on a layer behind it that reaches past the text. */
+  .arrived:is(h1, h2, h3) { position: relative; isolation: isolate; }
+  .arrived:is(h1, h2, h3)::before { content: ""; position: absolute; inset: -4px -12px; z-index: -1; border-radius: 6px; }
+  /* Rests on the underline, which stays in sight. */
+  h2.arrived::before { bottom: 0; }
+  @keyframes arrived { from { background-color: var(--quote); } }
+  ::highlight(quoted) { background: var(--quote); }
+
+  .panel { grid-area: 1 / 3 / 3 / 4; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); background: var(--panel); }
+  .status { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: var(--top); padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .state { display: flex; flex-wrap: wrap; gap: 0 8px; min-width: 0; line-height: 1.4; }
+  .is-collapsed .state { flex-wrap: nowrap; white-space: nowrap; }
+  .state strong { white-space: nowrap; }
+  .state span { color: var(--muted); }
+  .dot { align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .is-working .dot { background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+  .is-waiting .dot { background: var(--discuss); animation: none; }
+  .is-waiting #state { color: var(--discuss); }
+  @keyframes slide-in { from { transform: translateX(-100%); } }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+  .state #unread { color: var(--accent); font-weight: 700; }
+  #toggle { flex: none; min-width: 60px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); font-size: 14px; }
+  #toggle:hover { border-color: var(--muted); }
+  .is-collapsed .messages, .is-collapsed .composer, .is-collapsed #hint { display: none; }
+  /* Lies in the top row, flush with the corner, so Show sits exactly where Hide was. */
+  .is-collapsed .panel { position: fixed; inset: 0 0 auto auto; z-index: 4; height: auto; }
+  .messages { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
+  .empty { color: var(--muted); font-size: 15px; }
+  .message { margin-bottom: 20px; font-size: 15px; line-height: 1.55; overflow-wrap: break-word; }
+  .message h2 { margin: 0 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .message .plain { white-space: pre-wrap; }
+  .message.reader { padding: 10px 12px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); }
+  .message.terminal .plain { max-height: 6.2em; overflow: hidden; color: var(--muted); }
+  .message .prose h1, .message .prose h2, .message .prose h3 { margin: 1em 0 0.4em; padding: 0; border: 0; font-size: 16px; color: var(--text); }
+  .quoted { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--accent); color: var(--muted); font-size: 14px; line-height: 1.45; white-space: pre-wrap; max-height: 8.7em; overflow: auto; }
+
+  .progress { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--accent); font-size: 14px; font-weight: 600; }
+  .progress .dots { flex: none; display: flex; gap: 4px; }
+  .progress .dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: bounce 1.2s ease-in-out infinite; }
+  .progress .dots i:nth-child(2) { animation-delay: 0.15s; }
+  .progress .dots i:nth-child(3) { animation-delay: 0.3s; }
+  .progress.is-waiting { padding: 8px 12px; border-radius: 6px; background: var(--discuss-fill); box-shadow: inset 0 0 0 1px var(--discuss); color: var(--discuss); }
+  .progress.is-waiting .dots i { animation: none; }
+  #activity { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #elapsed { flex: none; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+  @keyframes bounce { 0%, 60%, 100% { transform: none; opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+  .composer { padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+  .chip { position: relative; margin-bottom: 8px; padding-right: 32px; }
+  .chip .place { margin: 0 0 2px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .chip .stale { color: var(--discuss); font-weight: 600; }
+  .chip button { position: absolute; right: 0; top: 0; width: 28px; height: 28px; border: 0; border-radius: 4px; background: none; font-size: 18px; line-height: 1; }
+  .chip button:hover { background: var(--code); }
+  .composer label { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; }
+  textarea { width: 100%; min-height: 84px; max-height: 40vh; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--text); font: inherit; font-size: 15px; resize: vertical; field-sizing: content; }
+  .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .primary { padding: 6px 16px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; }
+  .primary:disabled { opacity: 0.5; cursor: default; }
+  .problem { margin: 8px 0 0; color: var(--risk); font-size: 14px; }
+  #comment-on { position: absolute; z-index: 2; box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); }
+
+  @media (max-width: 1240px) {
+    .layout { grid-template-columns: minmax(0, 1fr) 380px; }
+    .layout.is-collapsed { grid-template-columns: minmax(0, 1fr); }
+    /* Over the story, which stays as it is. */
+    .sidebar { position: fixed; left: 0; z-index: 5; width: min(280px, 85vw); border-right: 1px solid var(--line); background: var(--page); box-shadow: 4px 0 16px rgb(0 0 0 / 0.2); animation: slide-in 0.15s ease-out; }
+    /* With the links' own padding, the same space on both sides as the top row has. */
+    .outline { padding-inline: 16px; }
+    #theme { margin-right: 17px; }
+    .top { grid-column: 1; }
+    main { grid-column: 1; }
+    .panel { grid-column: 2; }
+  }
+  @media (max-width: 820px) {
+    .layout { display: block; }
+    main { padding: 20px 16px 60vh; }
+    .panel { position: fixed; inset: auto 0 0; height: auto; max-height: 48vh; border: 0; border-top: 1px solid var(--line); }
+    .is-collapsed main { padding-bottom: 120px; }
+    .is-collapsed .panel { inset: auto 0 0; border-top: 1px solid var(--line); }
+    .top, .is-collapsed .top { padding: 0 16px; }
+    /* The top follows the story's, so the first lines still match. */
+    .outline { padding-top: 19px; padding-inline: 8px; }
+    #theme { margin-right: 8px; }
+    .slices:not([hidden]) + .file { display: none; }
+    .messages { padding: 12px 16px; }
+    .composer { padding: 8px 16px 12px; }
+    textarea { min-height: 44px; }
+    .prose li.task { padding-left: 40px; }
+    .prose li.task::before { width: 28px; }
+    .prose li.task.callout { padding-left: 40px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .sidebar.sidebar, .arrived.arrived, .arrived.arrived::before, .status .dot.dot, .progress .dots i.dot-part:nth-child(n) { animation: none; } }
+</style>
+<script nonce="{{nonce}}">
+// Runs before the page is first drawn, so the reader's choice does not flash the other mode.
+const chosenTheme = /(?:^|; )story-review-theme=(light|dark)(?:;|$)/.exec(document.cookie)?.[1]
+if (chosenTheme) document.documentElement.style.colorScheme = chosenTheme
+</script>
+</head>
+<body>
+<div class="layout" id="layout">
+  <header class="top" id="top">
+    <button type="button" class="icon-button" id="toggle-sidebar" aria-controls="sidebar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+    </button>
+    <div class="slices" id="slices" role="group" aria-label="Slices of this story" hidden></div>
+    <p class="file" id="file"></p>
+  </header>
+  <div class="sidebar" id="sidebar">
+    <nav class="outline" id="outline" aria-label="Outline"></nav>
+    <button type="button" class="icon-button" id="theme">
+      <svg id="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+      <svg id="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </div>
+  <main>
+    <div class="column">
+      <details class="summary" id="summary" open hidden><summary></summary><ul></ul></details>
+      <article class="prose" id="story"></article>
+      <p class="problem" id="story-problem" role="alert" hidden></p>
+    </div>
+  </main>
+  <aside class="panel" aria-label="Conversation">
+    <div class="status" id="status">
+      <div class="state" role="status"><span class="dot"></span><strong id="state">Connecting</strong><span id="hint"></span><span id="unread" hidden></span><span id="unsent" hidden>Draft</span></div>
+      <button type="button" id="toggle" aria-expanded="true" aria-controls="messages composer">Hide</button>
+    </div>
+    <div class="messages" id="messages">
+      <p class="empty" id="empty">Select text in the story to comment on it. Claude's replies show here.</p>
+      <div class="progress" id="progress" aria-hidden="true" hidden><span class="dots"><i class="dot-part"></i><i class="dot-part"></i><i class="dot-part"></i></span><span id="activity"></span><span id="elapsed"></span></div>
+    </div>
+    <form class="composer" id="composer">
+      <div class="chip" id="chip" hidden>
+        <p class="place" id="place"></p>
+        <p class="quoted" id="quoted"></p>
+        <button type="button" id="unquote" aria-label="Remove the quote" title="Remove the quote">×</button>
+      </div>
+      <label for="comment" id="label">Reply to Claude</label>
+      <textarea id="comment"></textarea>
+      <div class="actions"><span id="keys"></span><button class="primary" id="send" disabled>Send</button></div>
+      <p class="problem" id="problem" role="alert" hidden></p>
+    </form>
+  </aside>
+</div>
+<button type="button" class="primary" id="comment-on" hidden>Comment</button>
+
+<script nonce="{{nonce}}">
+const byId = id => document.getElementById(id)
+const story = byId('story')
+const token = new URLSearchParams(location.search).get('token')
+// Kept per tab and per story, so a refresh finds the draft again.
+const STORE = `story-review:${token}`
+const saved = JSON.parse(sessionStorage.getItem(STORE) ?? '{}')
+let name = saved.name ?? ''
+let draft = saved.draft ?? { text: '', quote: '' }
+let scrollMark = saved.scrollMark
+// How far down the conversation the reader is, or undefined at its end.
+let messagesTop = saved.messagesTop
+let isCollapsed = saved.isCollapsed === true
+// Beside the story. Over it, in a narrow window, the sidebar starts closed every time.
+let isSidebarShown = saved.isSidebarShown !== false
+let isSidebarOver = false
+// The messages that arrived while the panel was hidden.
+let unread = saved.unread ?? []
+let isSending = false
+
+const save = () => sessionStorage.setItem(STORE, JSON.stringify({ name, draft, scrollMark, messagesTop, isCollapsed, isSidebarShown, unread }))
+
+function element(tag, className, text) {
+  const made = document.createElement(tag)
+  if (className) made.className = className
+  if (text !== undefined) made.textContent = text
+  return made
+}
+
+async function call(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { 'x-story-token': token, ...options.headers } })
+  const value = await response.json()
+  if (!response.ok) throw new Error(value.error)
+  return value
+}
+
+// ---- Finding places again after the story changes ----
+
+const compact = text => text.replace(/\s+/g, '')
+const blocks = () => [...story.querySelectorAll('[data-line]')]
+
+// The blocks at the top of the window, by their text: an edit above them moves lines and pixels alike.
+function markScroll() {
+  const all = blocks()
+  const { bottom } = byId('top').getBoundingClientRect()
+  const first = all.findIndex(block => block.getBoundingClientRect().bottom > bottom)
+
+  return first === -1
+    ? undefined
+    : all.slice(first, first + 12).map((block, index) => ({
+        text: compact(block.textContent).slice(0, 160),
+        index: first + index,
+        top: block.getBoundingClientRect().top,
+      }))
+}
+
+function restoreScroll(mark) {
+  const all = blocks().map(block => ({ block, text: compact(block.textContent).slice(0, 160) }))
+
+  for (const { text, index, top } of mark ?? []) {
+    const [nearest] = all
+      .map((one, position) => ({ ...one, distance: Math.abs(position - index) }))
+      .filter(one => one.text === text)
+      .sort((a, b) => a.distance - b.distance)
+
+    if (nearest) {
+      window.scrollBy({ top: nearest.block.getBoundingClientRect().top - top, behavior: 'instant' })
+      return
+    }
+  }
+}
+
+// The range a quote covers, nearest the line it was on. Spaces are left out of the comparison: a
+// selection puts line breaks between blocks that the text itself does not hold.
+function findQuote(quote, line) {
+  const wanted = compact(quote)
+  const walker = document.createTreeWalker(story, NodeFilter.SHOW_TEXT)
+  const places = []
+  let text = ''
+
+  while (walker.nextNode()) {
+    const { data } = walker.currentNode
+    for (let offset = 0; offset < data.length; offset += 1) {
+      if (/\s/.test(data[offset])) continue
+      text += data[offset]
+      places.push([walker.currentNode, offset])
+    }
+  }
+
+  let best
+  for (let at = text.indexOf(wanted); wanted !== '' && at !== -1; at = text.indexOf(wanted, at + 1)) {
+    const block = places[at][0].parentElement.closest('[data-line]')
+    const distance = Math.abs(Number(block?.dataset.line ?? 0) - (line ?? 0))
+    if (best === undefined || distance < best.distance) best = { at, distance }
+  }
+
+  if (best === undefined) return undefined
+
+  const range = document.createRange()
+  const [endNode, endOffset] = places[best.at + wanted.length - 1]
+  range.setStart(...places[best.at])
+  range.setEnd(endNode, endOffset + 1)
+  return range
+}
+
+function placeOf(range) {
+  const blockOf = node => (node.nodeType === Node.TEXT_NODE ? node.parentElement : node).closest('[data-line]')
+  const start = blockOf(range.startContainer)
+  const end = blockOf(range.endContainer) ?? start
+
+  return start === null
+    ? {}
+    : { line: Number(start.dataset.line), endLine: Math.max(Number(start.dataset.endLine), Number(end.dataset.line)) }
+}
+
+// ---- Hiding the conversation ----
+
+function drawPanel() {
+  byId('layout').classList.toggle('is-collapsed', isCollapsed)
+  byId('toggle').textContent = isCollapsed ? 'Show' : 'Hide'
+  byId('toggle').setAttribute('aria-expanded', String(!isCollapsed))
+  byId('unread').textContent = `${unread.length} new`
+  byId('unread').hidden = unread.length === 0
+  byId('unsent').hidden = !isCollapsed || draft.text.trim() === ''
+}
+
+const isAtEnd = list => list.scrollHeight - list.scrollTop - list.clientHeight < 80
+
+// A hidden list has no position, so the one from before is kept.
+function markMessages() {
+  const list = byId('messages')
+  if (!isCollapsed) messagesTop = isAtEnd(list) ? undefined : list.scrollTop
+}
+
+function restoreMessages() {
+  const list = byId('messages')
+  list.scrollTop = messagesTop ?? list.scrollHeight
+}
+
+let messagesTimer
+byId('messages').addEventListener('scroll', () => {
+  markMessages()
+  clearTimeout(messagesTimer)
+  messagesTimer = setTimeout(save, 150)
+})
+
+function setCollapsed(value) {
+  if (value === isCollapsed) return
+
+  const list = byId('messages')
+  const mark = markScroll()
+  const [firstUnread] = unread
+  if (value) markMessages()
+
+  isCollapsed = value
+  unread = []
+  byId('comment-on').hidden = true
+  drawPanel()
+  // The story rewraps to its new width, so the block being read is put back.
+  restoreScroll(mark)
+
+  if (!value) {
+    const arrived = firstUnread && list.querySelector(`[data-id="${CSS.escape(firstUnread)}"]`)
+    restoreMessages()
+    if (arrived) showMessage(arrived)
+  }
+  save()
+}
+
+byId('toggle').addEventListener('click', () => setCollapsed(!isCollapsed))
+
+// ---- The sidebar ----
+
+// The same width as in the styles.
+const narrow = matchMedia('(max-width: 1240px)')
+const hasSidebar = () => (narrow.matches ? isSidebarOver : isSidebarShown)
+
+function drawSidebar() {
+  byId('layout').classList.toggle('has-sidebar', hasSidebar())
+  byId('toggle-sidebar').title = hasSidebar() ? 'Hide sidebar' : 'Show sidebar'
+  byId('toggle-sidebar').setAttribute('aria-label', byId('toggle-sidebar').title)
+  byId('toggle-sidebar').setAttribute('aria-expanded', String(hasSidebar()))
+}
+
+function setSidebar(value) {
+  if (narrow.matches) {
+    isSidebarOver = value
+    drawSidebar()
+    return
+  }
+
+  const mark = markScroll()
+  isSidebarShown = value
+  byId('comment-on').hidden = true
+  drawSidebar()
+  // The story rewraps to its new width, so the block being read is put back.
+  restoreScroll(mark)
+  save()
+}
+
+byId('toggle-sidebar').addEventListener('click', () => setSidebar(!hasSidebar()))
+byId('outline').addEventListener('click', event => {
+  if (isSidebarOver && event.target.closest('a')) setSidebar(false)
+})
+document.addEventListener('pointerdown', event => {
+  if (isSidebarOver && !event.target.closest('#sidebar, #toggle-sidebar')) setSidebar(false)
+})
+document.addEventListener('keydown', event => {
+  if (!isSidebarOver || event.key !== 'Escape' || event.target === byId('comment')) return
+
+  setSidebar(false)
+  byId('toggle-sidebar').focus()
+})
+narrow.addEventListener('change', () => {
+  isSidebarOver = false
+  drawSidebar()
+})
+drawSidebar()
+
+// ---- Light and dark ----
+
+const osDark = matchMedia('(prefers-color-scheme: dark)')
+const osTheme = () => (osDark.matches ? 'dark' : 'light')
+const otherTheme = () => ((document.documentElement.style.colorScheme || osTheme()) === 'dark' ? 'light' : 'dark')
+
+function drawTheme() {
+  const other = otherTheme()
+
+  byId('moon').toggleAttribute('hidden', other !== 'dark')
+  byId('sun').toggleAttribute('hidden', other !== 'light')
+  byId('theme').title = `Switch to ${other} mode`
+  byId('theme').setAttribute('aria-label', byId('theme').title)
+}
+
+byId('theme').addEventListener('click', () => {
+  // Choosing what the OS uses clears the choice, so the page follows the OS again.
+  const choice = otherTheme() === osTheme() ? '' : otherTheme()
+  document.documentElement.style.colorScheme = choice
+  // A cookie, as each session's page has a port of its own and local storage is not shared between ports.
+  document.cookie = `story-review-theme=${choice}; path=/; samesite=strict; max-age=${choice ? 365 * 24 * 60 * 60 : 0}`
+  drawTheme()
+})
+osDark.addEventListener('change', drawTheme)
+drawTheme()
+
+// ---- The story ----
+
+function jumpTo(target) {
+  target.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  target.classList.remove('arrived')
+  void target.offsetWidth
+  target.classList.add('arrived')
+}
+
+function jumpLink(className, text, target) {
+  const link = element('a', className, text)
+  link.href = `#L${target.dataset.line}`
+  link.addEventListener('click', event => {
+    event.preventDefault()
+    jumpTo(target)
+  })
+  return link
+}
+
+// A block's own words, without the lists nested in it.
+function ownText(block) {
+  const copy = block.cloneNode(true)
+  copy.querySelectorAll('ul, ol, .reply').forEach(nested => nested.remove())
+  return copy.textContent.trim().replace(/\s+/g, ' ')
+}
+
+// What a discussion point or risk says, without its brackets and label.
+function calloutText(callout) {
+  const text = ownText(callout)
+  return /\[(?:Risk|Discuss):\s*(.*?)\]?$/.exec(text)?.[1] ?? text
+}
+
+const HEADINGS = 'h1, h2, h3'
+
+function outlineText(target) {
+  if (target.matches(HEADINGS)) return target.textContent
+  if (!target.matches('.task')) return calloutText(target)
+
+  const text = ownText(target).replace(/^Use\s+(\S+?)(?:-developer|-tester|-automator)?\s+subagent\s+to\s+/i, '$1: ')
+  return `${target.dataset.task} ${text}`
+}
+
+// The headings, the tasks, and each discussion point or risk that is not on a task: a task shows its own as icons.
+function drawOutline() {
+  const targets = story.querySelectorAll(`${HEADINGS}, li.task, [data-marker]:not(li.task *)`)
+  const entries = [...targets].map(target => {
+    const isHeading = target.matches(HEADINGS)
+    const isTask = target.matches('.task')
+    const has = marker => !isHeading && (target.matches(`.callout-${marker}`) || (isTask && target.querySelector(`.callout-${marker}`)))
+    const text = outlineText(target)
+    const link = jumpLink(isHeading ? `level-${target.tagName[1]}` : 'item-link', undefined, target)
+    const flags = [has('discuss') && ['discuss', '?'], has('risk') && ['risk', '⚠']].filter(Boolean).map(([marker, icon]) => {
+      const flag = element('span', `flag tag-${marker}`, icon)
+      flag.setAttribute('aria-hidden', 'true')
+      return flag
+    })
+    const kinds = [has('risk') && 'a risk', has('discuss') && 'a point to discuss'].filter(Boolean).join(' and ')
+    link.title = text + (kinds === '' ? '' : ` (${isTask ? 'has ' : ''}${kinds})`)
+    link.setAttribute('aria-label', link.title)
+    link.append(element('span', 'label', text), ...flags)
+    return link
+  })
+
+  byId('outline').replaceChildren(...entries)
+}
+
+function drawCallouts() {
+  const callouts = [...story.querySelectorAll('[data-marker]')]
+  const count = marker => callouts.filter(callout => callout.dataset.marker === marker).length
+  const risks = count('risk')
+  const parts = [count('discuss') > 0 && `${count('discuss')} to discuss`, risks > 0 && `${risks} ${risks === 1 ? 'risk' : 'risks'}`]
+  const [title, list] = byId('summary').children
+
+  title.textContent = parts.filter(Boolean).join(', ')
+  list.replaceChildren(
+    ...callouts.map(callout => {
+      const { marker } = callout.dataset
+      const link = jumpLink('', '', callout)
+      const item = element('li')
+      link.append(element('span', `tag tag-${marker}`, marker === 'risk' ? '⚠ Risk' : '? Discuss'), calloutText(callout))
+      item.append(link)
+      return item
+    }),
+  )
+  byId('summary').hidden = callouts.length === 0
+
+  for (const callout of callouts) {
+    const reply = element('button', 'reply')
+    reply.type = 'button'
+    reply.setAttribute('aria-label', `Reply to this ${callout.dataset.marker === 'risk' ? 'risk' : 'discussion point'}`)
+    reply.addEventListener('click', () => {
+      setQuote({ quote: ownText(callout), line: Number(callout.dataset.line), endLine: Number(callout.dataset.endLine) })
+    })
+    callout.append(reply)
+  }
+}
+
+function drawSlices(names) {
+  const hadFocus = byId('slices').contains(document.activeElement)
+
+  byId('slices').hidden = names.length < 2
+  byId('slices').replaceChildren(
+    ...names.map(one => {
+      const tab = element('button', '', one.replace(/^.+?-(\d+-.+)-story\.md$/, '$1'))
+      tab.type = 'button'
+      tab.title = one
+      tab.setAttribute('aria-pressed', String(one === name))
+      tab.addEventListener('click', () => showStory(one))
+      return tab
+    }),
+  )
+
+  showOpenTab()
+  if (hadFocus) openTab()?.focus({ preventScroll: true })
+}
+
+const openTab = () => byId('slices').querySelector('[aria-pressed="true"]')
+
+// Moves only the row of tabs: scrollIntoView could move the story as well.
+function showOpenTab() {
+  const row = byId('slices').getBoundingClientRect()
+  const tab = openTab()?.getBoundingClientRect()
+
+  if (tab === undefined) return
+  if (tab.left < row.left) byId('slices').scrollLeft += tab.left - row.left
+  else if (tab.right > row.right) byId('slices').scrollLeft += tab.right - row.right
+}
+
+// The row narrows with the window and with the panel.
+new ResizeObserver(showOpenTab).observe(byId('slices'))
+
+let request = 0
+async function showStory(wanted = name, mark) {
+  request += 1
+  const current = request
+
+  try {
+    const next = await call(`/story?name=${encodeURIComponent(wanted)}`)
+    if (current !== request) return
+    const isSame = next.name === name
+    const place = mark ?? (isSame ? markScroll() : undefined)
+
+    name = next.name
+    // Safe: the server escapes any HTML the story holds, and the page's policy runs no other script.
+    story.innerHTML = next.html
+    document.title = `${name} · Story review`
+    byId('file').textContent = name
+    byId('file').title = name
+    byId('story-problem').hidden = true
+    byId('comment-on').hidden = true
+    drawSlices(next.names)
+    drawCallouts()
+    drawOutline()
+    if (place) restoreScroll(place)
+    else window.scrollTo({ top: 0, behavior: 'instant' })
+    drawDraft()
+    scrollMark = markScroll()
+    save()
+  } catch (error) {
+    if (current !== request) return
+    byId('story-problem').textContent = error.message
+    byId('story-problem').hidden = false
+  }
+}
+
+// ---- The comment being written ----
+
+function drawDraft() {
+  const isHere = draft.quote !== '' && (draft.name === undefined || draft.name === name)
+  const range = isHere ? findQuote(draft.quote, draft.line) : undefined
+
+  if (range) Object.assign(draft, placeOf(range))
+  if (window.Highlight && CSS.highlights) {
+    if (range) CSS.highlights.set('quoted', new Highlight(range))
+    else CSS.highlights.delete('quoted')
+  }
+
+  byId('chip').hidden = draft.quote === ''
+  byId('quoted').textContent = draft.quote
+  byId('place').textContent = draft.name ?? ''
+  if (isHere && !range) byId('place').append(' · ', element('span', 'stale', 'this text has changed'))
+  byId('label').textContent = draft.quote === '' ? 'Reply to Claude' : 'Comment on this text'
+  if (byId('comment').value !== draft.text) byId('comment').value = draft.text
+  byId('send').disabled = isSending || draft.text.trim() === ''
+}
+
+function setQuote({ quote, line, endLine }) {
+  draft = { ...draft, name: quote === '' ? undefined : name, quote, line, endLine }
+  byId('comment-on').hidden = true
+  if (quote !== '') setCollapsed(false)
+  drawDraft()
+  save()
+  byId('comment').focus({ preventScroll: true })
+}
+
+function selectedRange() {
+  const selection = getSelection()
+  if (selection.isCollapsed || selection.rangeCount === 0 || selection.toString().trim() === '') return undefined
+  const range = selection.getRangeAt(0)
+  return story.contains(range.commonAncestorContainer) ? range : undefined
+}
+
+function offerComment() {
+  const range = selectedRange()
+  const button = byId('comment-on')
+  button.hidden = range === undefined
+  if (range === undefined) return
+  const rects = [...range.getClientRects()].filter(rect => rect.width > 0)
+  const last = rects.at(-1) ?? range.getBoundingClientRect()
+  button.style.left = `${Math.max(8, Math.min(last.right + scrollX - 40, innerWidth - button.offsetWidth - 8))}px`
+  button.style.top = `${Math.max(last.bottom, byId('top').getBoundingClientRect().bottom) + scrollY + 6}px`
+}
+
+document.addEventListener('selectionchange', () => {
+  if (selectedRange() === undefined) byId('comment-on').hidden = true
+})
+document.addEventListener('mouseup', event => {
+  if (event.target !== byId('comment-on')) setTimeout(offerComment)
+})
+document.addEventListener('keyup', event => {
+  if (event.shiftKey || event.key === 'Shift') offerComment()
+})
+// Pressing the button must not clear the selection it is about.
+byId('comment-on').addEventListener('mousedown', event => event.preventDefault())
+byId('comment-on').addEventListener('click', () => {
+  const range = selectedRange()
+  if (range === undefined) return
+  const quote = getSelection().toString().trim().replace(/\n{2,}/g, '\n')
+  const place = placeOf(range)
+  getSelection().removeAllRanges()
+  setQuote({ quote, ...place })
+})
+
+byId('unquote').addEventListener('click', () => setQuote({ quote: '' }))
+byId('comment').addEventListener('input', event => {
+  draft.text = event.target.value
+  byId('send').disabled = isSending || draft.text.trim() === ''
+  save()
+})
+byId('comment').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault()
+    byId('composer').requestSubmit()
+  }
+  if (event.key === 'Escape' && !event.isComposing) {
+    if (draft.quote !== '') setQuote({ quote: '' })
+    byId('comment').blur()
+  }
+})
+byId('keys').textContent = `${/Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+'}Enter to send`
+
+byId('composer').addEventListener('submit', async event => {
+  event.preventDefault()
+  if (isSending || draft.text.trim() === '') return
+  const sent = { ...draft }
+  isSending = true
+  drawDraft()
+
+  try {
+    await call('/comment', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: sent.name ?? name, quote: sent.quote, line: sent.quote ? sent.line : undefined, endLine: sent.endLine, comment: sent.text }),
+    })
+    // Words typed while it was on its way stay.
+    draft = { text: draft.text === sent.text ? '' : draft.text, quote: draft.quote === sent.quote ? '' : draft.quote }
+    byId('problem').hidden = true
+  } catch (error) {
+    byId('problem').textContent = `Not sent. ${error instanceof TypeError ? 'Run /open-story again in Claude, then send.' : error.message}`
+    byId('problem').hidden = false
+  } finally {
+    isSending = false
+    drawDraft()
+    save()
+  }
+})
+
+// ---- The conversation ----
+
+const TITLES = { reader: 'You', claude: 'Claude', terminal: 'Typed in the terminal', note: 'Session' }
+
+// Moves only the conversation: scrollIntoView would move the story too.
+function showMessage(message) {
+  const list = byId('messages')
+  list.scrollTop += message.getBoundingClientRect().top - list.getBoundingClientRect().top - 16
+}
+
+function drawMessage(message) {
+  const list = byId('messages')
+  const wasAtEnd = isAtEnd(list)
+  const known = list.querySelector(`[data-id="${CSS.escape(message.id)}"]`)
+  const drawn = element('section', `message ${message.from}`)
+
+  drawn.dataset.id = message.id
+  drawn.classList.toggle('is-queued', message.state === 'queued')
+  drawn.append(element('h2', '', TITLES[message.from] + (message.state === 'queued' ? ' · queued' : '')))
+  if (message.quote) drawn.append(element('p', 'quoted', message.quote))
+  if (message.html === undefined) {
+    drawn.append(element('div', 'plain', message.text))
+  } else {
+    const body = element('div', 'prose')
+    body.innerHTML = message.html
+    drawn.append(body)
+  }
+
+  if (known) known.replaceWith(drawn)
+  else byId('progress').before(drawn)
+  byId('empty').hidden = true
+  // A reply is read from its start, so a long one is not scrolled past.
+  if (!known && wasAtEnd) {
+    if (message.from === 'claude') showMessage(drawn)
+    else list.scrollTop = list.scrollHeight
+  }
+}
+
+// Written only when it changes, so a screen reader does not repeat it for every tool.
+function drawStatus(state, hint = '') {
+  if (byId('state').textContent !== state) byId('state').textContent = state
+  if (byId('hint').textContent !== hint) byId('hint').textContent = hint
+}
+
+let status = {}
+let isConnected = false
+
+function drawElapsed() {
+  const seconds = Math.max(0, Math.round((Date.now() - status.since) / 1000))
+  const minutes = Math.floor(seconds / 60)
+
+  byId('elapsed').textContent = minutes > 0 ? `${minutes}m ${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`
+}
+
+function describeProgress({ isWorking, isWaiting, activity }) {
+  if (!isConnected) return ''
+  if (isWorking) return isWaiting ? 'Waiting for you in the terminal' : activity || 'Thinking'
+
+  return byId('messages').querySelector('.is-queued') ? 'Sending to Claude' : ''
+}
+
+// The line under the last message, near where the reader pressed Send, saying what goes on.
+function drawProgress() {
+  const list = byId('messages')
+  const wasAtEnd = isAtEnd(list)
+  const text = describeProgress(status)
+  const isWorking = isConnected && status.isWorking === true
+  const isWaiting = isWorking && status.isWaiting === true
+
+  byId('progress').hidden = text === ''
+  byId('progress').classList.toggle('is-waiting', isWaiting)
+  byId('activity').textContent = text
+  byId('activity').title = text
+  byId('elapsed').hidden = !isWorking || isWaiting || status.since === undefined
+  if (!byId('elapsed').hidden) drawElapsed()
+  byId('status').classList.toggle('is-working', isWorking)
+  byId('status').classList.toggle('is-waiting', isWaiting)
+
+  if (isWaiting) drawStatus('Claude needs you', 'Answer in the terminal.')
+  else if (isConnected) drawStatus(isWorking ? 'Claude is working' : 'Claude is ready')
+  if (text !== '' && wasAtEnd) list.scrollTop = list.scrollHeight
+}
+
+setInterval(() => {
+  if (!byId('elapsed').hidden) drawElapsed()
+}, 1000)
+
+const events = new EventSource(`/events?token=${encodeURIComponent(token)}`)
+events.addEventListener('snapshot', event => {
+  const { messages, ...rest } = JSON.parse(event.data)
+  status = rest
+  isConnected = true
+  byId('messages').querySelectorAll('.message').forEach(message => message.remove())
+  byId('empty').hidden = false
+  messages.forEach(drawMessage)
+  unread = unread.filter(id => messages.some(message => message.id === id))
+  drawPanel()
+  drawProgress()
+  // Drawing the messages moved the list.
+  restoreMessages()
+  if (story.hasChildNodes()) showStory()
+})
+events.addEventListener('message', event => {
+  if (!event.data) return
+  const message = JSON.parse(event.data)
+  drawMessage(message)
+  drawProgress()
+  // The reader's own comment shows wherever they had scrolled to.
+  if (message.state === 'queued') byId('messages').scrollTop = byId('messages').scrollHeight
+  if (isCollapsed && (message.from === 'claude' || message.from === 'note')) {
+    unread = [...unread, message.id]
+    drawPanel()
+  }
+  // A list can grow without scrolling, and no longer be at its end.
+  markMessages()
+  save()
+})
+events.addEventListener('status', event => {
+  status = JSON.parse(event.data)
+  drawProgress()
+  markMessages()
+  save()
+})
+events.addEventListener('story', () => showStory())
+events.addEventListener('error', () => {
+  isConnected = false
+  drawProgress()
+  drawStatus('Disconnected', 'Run /open-story again in Claude.')
+})
+
+let scrollTimer
+addEventListener('scroll', () => {
+  clearTimeout(scrollTimer)
+  scrollTimer = setTimeout(() => {
+    scrollMark = markScroll()
+    save()
+  }, 150)
+})
+history.scrollRestoration = 'manual'
+drawPanel()
+drawDraft()
+showStory(name, scrollMark)
+</script>
+</body>
+</html>

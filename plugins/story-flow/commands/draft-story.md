@@ -19,4 +19,4 @@ If a feature description is present:
   Draft a story markdown using "<feature description>" as the feature description.
 If neither is present:
   Draft a story markdown according to the plan.
-Save it to the output story path when given; otherwise suggest one.
+Save it to the output story path when given; otherwise choose one.

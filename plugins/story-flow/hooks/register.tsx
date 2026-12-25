@@ -37,6 +37,9 @@ import {
   parseTaskVerdict,
 } from './story-pane/parse'
 import type { TaskResult } from './story-pane/parse'
+import { describeActivity, OPEN_STORY_TOOL } from './story-review/activity'
+import { formatPrompt, parseServerMessage, parseStoryArgument, takeLines } from './story-review/message'
+import type { ReviewComment, ReviewReady } from './story-review/message'
 import {
   assignTaskAgent,
   claimStoryOwner,
@@ -340,6 +343,197 @@ async function closeStoryTurn($: EngineInterface, e: SubagentTurn) {
   }
 }
 
+// ---- Story review: the story in the browser, its comments prompting this session ----
+
+type ReviewServer = Awaited<ReturnType<EngineInterface['process']['open']>>['token']
+type StoryReview = { server: ReviewServer; storyPath: string; ready?: ReviewReady; sent: Map<string, string> }
+
+const OPEN_STORY = 'open-story'
+
+// Held by the module, not in `$.state`: only the load that started a server can use it, and a
+// reload ends it.
+let review: StoryReview | undefined
+let isTurnRunning = false
+let turnStartedAt = 0
+let isWaiting = false
+// The main loop's tool calls under way, oldest first.
+let activities: { text: string }[] = []
+let lastReply = ''
+
+async function sendToReview($: EngineInterface, event: Record<string, unknown>) {
+  if (review === undefined) return
+
+  try {
+    await $.process.send({ token: review.server, text: `${JSON.stringify(event)}\n` })
+  } catch {
+    // The server has gone; the loop reading it says so.
+  }
+}
+
+async function closeReview($: EngineInterface) {
+  const closing = review
+  review = undefined
+
+  try {
+    if (closing !== undefined) await $.process.close({ token: closing.server })
+  } catch {
+    // Already gone.
+  }
+}
+
+async function submitComment($: EngineInterface, opened: StoryReview, comment: ReviewComment) {
+  const text = formatPrompt(await $.session.root(), comment)
+  opened.sent.set(comment.id, text)
+
+  try {
+    // The words are the reader's own, so Claude reads them as it does a typed reply.
+    await $.prompt.submit({ text, asUser: true })
+  } catch {
+    opened.sent.delete(comment.id)
+    $.ui.toast('✗ A comment from the browser was not sent')
+  }
+}
+
+// Reads the server until it ends. `onReady` hears its address, or what it said on failing to start.
+async function readReview($: EngineInterface, opened: StoryReview, onReady: (failure?: string) => void) {
+  let waiting = ''
+  let errors = ''
+
+  try {
+    for (;;) {
+      const piece = await $.process.read({ token: opened.server })
+
+      if ('exit' in piece) break
+      if (!('text' in piece)) continue
+
+      if (piece.stream === 'stderr') {
+        errors = (errors + piece.text).slice(-500)
+        continue
+      }
+
+      const { lines, rest } = takeLines(waiting, piece.text)
+      waiting = rest
+
+      for (const message of lines.map(parseServerMessage)) {
+        if (message?.type === 'ready') {
+          opened.ready = message.ready
+          onReady()
+        }
+        if (message?.type === 'comment') void submitComment($, opened, message.comment)
+      }
+    }
+  } catch {
+    // Closed by this module, or ended with the session.
+  }
+
+  onReady(errors.trim() || 'the server ended')
+  if (review === opened) {
+    review = undefined
+    $.ui.toast('Story page closed. Run /open-story to open it again.')
+  }
+}
+
+async function findStory($: EngineInterface, path: string): Promise<string | undefined> {
+  for (const candidate of candidatePaths(await $.session.root(), path)) {
+    if (await $.fs.exists(candidate)) return candidate
+  }
+
+  return undefined
+}
+
+// `reply` is what the page's conversation starts with.
+async function openStoryReview($: EngineInterface, args: string, reply: string): Promise<string> {
+  const path = parseStoryArgument(args)
+
+  if (!path.endsWith('.md')) return 'Name the story to open: /open-story @path/to/story.md'
+
+  const storyPath = await findStory($, path)
+
+  if (storyPath === undefined) return `No story at ${path}`
+
+  // The same address again, so a tab already open on this story reconnects with its draft.
+  const previous = review?.storyPath === storyPath ? review.ready : undefined
+  await closeReview($)
+
+  try {
+    const { token: server } = await $.process.open({
+      argv: ['node', `${$.plugin.root}/hooks/story-review/server.mjs`, storyPath],
+      env: previous === undefined ? {} : { STORY_REVIEW_PORT: String(previous.port), STORY_REVIEW_TOKEN: previous.token },
+    })
+    const opened: StoryReview = { server, storyPath, sent: new Map() }
+    review = opened
+
+    const failure = await new Promise<string | undefined>(resolve => void readReview($, opened, resolve))
+
+    if (opened.ready === undefined) return `The story page did not start: ${failure}`
+
+    await sendToReview($, { type: 'reply', text: reply })
+    if (isTurnRunning) {
+      await sendToReview($, { type: 'start', since: turnStartedAt })
+      await showActivity($)
+      await sendToReview($, { type: 'waiting', isWaiting })
+    }
+
+    return `Opened ${path} in the browser: ${opened.ready.url}`
+  } catch {
+    return 'The story page did not start: it needs Node.js on the PATH.'
+  }
+}
+
+async function showActivity($: EngineInterface) {
+  await sendToReview($, { type: 'activity', text: activities.at(-1)?.text })
+}
+
+async function startActivity($: EngineInterface, e: { tool: string; agentId?: string }) {
+  if (e.agentId !== undefined) return undefined
+
+  const activity = { text: describeActivity({ ...e }) }
+  activities = [...activities, activity]
+  await showActivity($)
+
+  return activity
+}
+
+async function endActivity($: EngineInterface, activity: { text: string } | undefined) {
+  if (activity === undefined) return
+
+  activities = activities.filter(one => one !== activity)
+  await showActivity($)
+}
+
+async function showWaiting($: EngineInterface, status: string) {
+  if ((status === 'waiting') === isWaiting) return
+
+  isWaiting = status === 'waiting'
+  await sendToReview($, { type: 'waiting', isWaiting })
+}
+
+async function showTurnStart($: EngineInterface, e: { text: string; agentId?: string }) {
+  if (e.agentId !== undefined) return
+
+  isTurnRunning = true
+  turnStartedAt = Date.now()
+  activities = []
+
+  const comment = [...(review?.sent ?? [])].find(([, text]) => text === e.text)
+  if (comment !== undefined) review?.sent.delete(comment[0])
+  await sendToReview($, { type: 'start', commentId: comment?.[0], text: e.text, since: turnStartedAt })
+}
+
+async function showTurnEnd($: EngineInterface, e: SubagentTurn & { reason: string }) {
+  if (e.agentId !== undefined) return
+
+  isTurnRunning = false
+  activities = []
+  lastReply = e.answer || lastReply
+
+  // An interrupt at a permission prompt ends the turn as an answer without words.
+  const isAnswered = e.reason === 'answer' && e.answer !== ''
+  const ending = e.reason === 'aborted' ? 'Interrupted in the terminal.' : 'The turn ended without a reply. See the terminal.'
+  const note = isAnswered ? undefined : ending
+  await sendToReview($, { type: 'reply', text: e.answer, note })
+}
+
 // ---- Registration: one hook per event, each feature observing in turn ----
 
 async function closeStoryPane($: EngineInterface) {
@@ -353,17 +547,52 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     if ((await read($, storyRun)) === null) await closeStoryPane($)
 
+    await $.command.register({
+      name: OPEN_STORY,
+      description: 'Read a story in the browser and comment on it to prompt this session',
+      argumentHint: '@path/to/story.md',
+      immediate: true,
+      isTerminalOnly: true,
+    }).catch(error => $.ui.log(`/${OPEN_STORY} is not available: ${error}`, { to: 'debug' }))
+
+    // For the skill that drafts a story, which cannot run a command. Offered only where someone
+    // is there to read the page.
+    if (e.surface === 'terminal' && e.isInteractive) {
+      await $.tool.register({
+        name: 'open_story',
+        description: 'Opens a story markdown in the browser, for the developer to read and comment on.',
+        inputSchema: {
+          type: 'object',
+          properties: { path: { type: 'string', description: 'Path of the story markdown' } },
+          required: ['path'],
+        },
+        searchHint: 'open a story markdown in the browser',
+        title: 'Open story',
+      }).catch(error => $.ui.log(`open_story is not available: ${error}`, { to: 'debug' }))
+    }
+
     return next(e)
   })
 
   // A /clear starts a new conversation, so the runs of the old one are over.
   on('session.end', async ($, e, next) => {
+    await closeReview($)
+    lastReply = ''
+
     if (e.reason === 'clear') {
       await update($, scenarioRun, () => null)
       await update($, storyRun, () => null)
       $.ui.status(undefined)
       await closeStoryPane($)
     }
+
+    return next(e)
+  })
+
+  on('command.run', { command: OPEN_STORY }, async ($, e) => ({ text: await openStoryReview($, e.args, lastReply) }))
+
+  on('turn.start', async ($, e, next) => {
+    await showTurnStart($, e)
 
     return next(e)
   })
@@ -403,12 +632,35 @@ export const register: Register = on => {
       await settleTaskByAgent($, e.agentId, report)
     }
 
+    const activity = await startActivity($, e)
+
+    try {
+      return await next(e)
+    } finally {
+      await endActivity($, activity)
+    }
+  })
+
+  // Answered here, ahead of the permission check, as it does only what /open-story does.
+  on('tool.call', { tool: OPEN_STORY_TOOL }, async ($, e) => {
+    if (e.agentId !== undefined) return { deny: 'Only the main session can open a story.' }
+
+    // Claude's closing message is still to come, and an earlier reply is not about this story.
+    const text = await openStoryReview($, String((e as { path?: unknown }).path ?? ''), '')
+
+    return { result: text, text }
+  })
+
+  on('session.state', async ($, e, next) => {
+    await showWaiting($, e.status)
+
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     await closeScenarioTurn($, e)
     await closeStoryTurn($, e)
+    await showTurnEnd($, e)
 
     return next(e)
   })
