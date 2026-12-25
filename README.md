@@ -168,7 +168,8 @@ Example:
 - `.claude/skills/execute-bdd-scenario/SKILL.md`
 - `.claude/skills/prepare-implementation-review-comments/SKILL.md`
 - `.claude/skills/deliver-story-end-to-end/SKILL.md`
-- `.claude/skills/create-epic-stories/SKILL.md`
+- `.claude/skills/create-backlog-stories/SKILL.md`
+- `.claude/skills/refine-backlog-stories/SKILL.md`
 
 ### Installation
 

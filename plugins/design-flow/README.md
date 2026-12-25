@@ -31,8 +31,8 @@ A Claude plugin for collaborative product and UI design exploration. This plugin
    Review the breakdown and story points collaboratively with Claude before continuing. As you repeat this across features, your epics form the project roadmap.
 
    Prompt: \
-   `/create-stories @path/to/product-design.md path/to/kickoff.mp4 path/to/kickoff.vtt` to create an epic, or \
-   `/create-stories @path/to/product-design.md PROJ-120` to add stories under an existing epic. \
+   `/create-backlog @path/to/product-design.md path/to/kickoff.mp4 path/to/kickoff.vtt` to create an epic, or \
+   `/create-backlog @path/to/product-design.md PROJ-120` to add stories under an existing epic. \
    Sources can be paths, folders, design URLs, and ticket IDs.
 
    **Then:**
@@ -43,10 +43,10 @@ A Claude plugin for collaborative product and UI design exploration. This plugin
 
 - **Refine stories to be ready** \
   Prompt: \
-  `/refine-stories STORY-123 STORY-456` to refine stories, or \
-  `/refine-stories EPIC-120` to refine the stories under an epic.
+  `/refine-backlog STORY-123 STORY-456` to refine stories, or \
+  `/refine-backlog EPIC-120` to refine the stories under an epic.
 
-  Review each user story as a business analyst would, against a Definition of Ready. After your approval, Claude improves the descriptions and acceptance criteria, and posts open questions as comments for the BA or product owner. Define your team's own Definition of Ready in a project-level `refine-ready-stories` skill to override the default.
+  Review each user story as a business analyst would, against a Definition of Ready. After your approval, Claude improves the descriptions and acceptance criteria, and posts open questions as comments for the BA or product owner. Define your team's own Definition of Ready in a project-level `refine-backlog-stories` skill to override the default.
 
 ### Installation
 
