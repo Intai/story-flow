@@ -12,7 +12,7 @@ This skill helps developers create technical story markdown by:
 1. Gathering requirements from a story tracker or a provided feature description
 2. Fetching Figma designs linked in the story (when applicable)
 3. Exploring the codebase to discover relevant files and patterns
-4. Generating a draft `story.md` for the developer to review and refine
+4. Saving a draft `story.md`, its open questions marked, for the developer to review and refine
 
 ## Instructions
 
@@ -31,11 +31,11 @@ When the input is one or more ticket IDs (matching a pattern like `PROJ-123`, `8
   - Subtasks (if any)
   - Figma links (any `figma.com` URL, keeping its `node-id`), searching the ticket's comments, custom fields and attachments as well as its description
   - Steps to reproduce, actual and expected behaviour (bug tickets)
-- With more than one ticket, pool everything extracted into one set of requirements for one story, noting the ticket each requirement comes from. Merge requirements that repeat across tickets into one, and note requirements that contradict each other for Phase 5.
+- With more than one ticket, pool everything extracted into one set of requirements for one story, noting the ticket each requirement comes from. Merge requirements that repeat across tickets into one, and mark requirements that contradict each other in Phase 4.
 - Fetch each Figma link with `mcp__plugin_story-flow_figma__get_design_context` and `mcp__plugin_story-flow_figma__get_screenshot`, and note its frame and component names for Phase 4. If the fetch fails, keep the link for the tasks anyway and tell the developer to check the Figma MCP login (`/mcp`).
 - Treat the ticket as a bug when its type is `Bug`, `Defect`, `Incident` or equivalent, or when it carries steps to reproduce with actual and expected behaviour.
 - If the ticket is a bug, reproduce it before drafting. Follow its steps to reproduce by driving the app with `mcp__plugin_story-flow_playwright__*` tools, or `mcp__plugin_story-flow_appium__*` for a mobile app. Navigate relative to the base URL from `BASE_URL`, falling back to `use.baseURL` in the project's @playwright.config.js. Note the failing step, the actual behaviour and any console or network errors, and use them to inform the exploration keywords in Phase 2 and the tasks in Phase 4.
-- If the bug does not reproduce, carry on drafting and highlight it as an assumption in Phase 5 for the developer to confirm the environment, version, account or seed data.
+- If the bug does not reproduce, carry on drafting and add a Discuss marker in Phase 4 to the task that fixes it, for the developer to confirm the environment, version, account or seed data.
 - If the fetch fails, inform the developer and ask them to verify:
   - The ticket ID is correct
   - The project's `.mcp.json` defines a story tracker MCP server, and they are logged into it (`/mcp` to check status)
@@ -123,6 +123,7 @@ Create a story markdown with the following structure:
 
 - [Requirement 1 from acceptance criteria or feature description]
 - [Requirement 2 from acceptance criteria or feature description]
+  - [Discuss: question about the requirement itself]
 - [Additional requirements derived from Figma design]
 
 ## Tasks
@@ -156,10 +157,11 @@ With more than one ticket, write one summary covering them all, followed by a `T
     - Existing modules to reuse or follow
     - Give the reason or evidence behind an instruction only when the instruction would otherwise look like a mistake, and then in one short clause
     - Leave out code style (e.g. pure function, no side effects), general conventions (naming, folder structure, component library), styling and layout as shown in Figma, unit test cases, line numbers, references to other tickets or stories, comment and doc-comment wording, and work the task doesn't do unless it guards against a pitfall
-  - The Figma link of each frame a frontend-developer or mobile-developer task builds or changes, matched by `node-id`. Every Figma link from Phase 1 appears on at least one task
+  - The Figma link of each frame a frontend-developer or mobile-developer task builds or changes, matched by `node-id`. Every Figma link from Phase 1 appears on at least one task, or in a Discuss marker when it is unclear where it belongs
+- Every acceptance criterion is served by at least one task, or carries a Discuss marker when it is unclear what to build
 - Group related work into single tasks when appropriate
 - Keep each task to a single line stating one action; a line running past a couple of sentences is carrying detail to cut. Only when it carries three or more separate technical details, move them into nested bullets under the task line for readability, keeping the agent assignment on the line itself. Risk and Discuss markers are always nested bullets and do not count toward the three, and neither do scenario ideas
-- Add a nested [Risk: reason] bullet under a task when a mistake in it would break behaviour beyond this story, such as changing a schema, data migration or public API contract, or authentication, authorisation or payments. Add a nested [Discuss: question] bullet when the task has a decision the story doesn't settle, such as exploration finding two or more viable approaches or no existing pattern to follow, the task requesting data for more items than it displays, or the requirement it serves having more than one reading. Write anything the draft can't confirm as a Discuss marker, never as a hedge in the task such as "confirm which…" or "may need to…". Leave every other task unmarked. The developer resolves each marker before implementing the story, replacing it with the chosen approach as a technical detail on the task, with no alternatives or reasoning
+- Add a nested [Risk: reason] bullet under a task when a mistake in it would break behaviour beyond this story, such as changing a schema, data migration or public API contract, or authentication, authorisation or payments. Add a nested [Discuss: question] bullet when the task has a decision the story doesn't settle, such as exploration finding two or more viable approaches or no existing pattern to follow, the task requesting data for more items than it displays, a file path exploration couldn't confirm, or a bug that did not reproduce. Nest it under the requirement instead when the question is about the requirement itself, such as one with more than one reading, tickets that contradict each other, or a Figma link with no clear task. Write anything the draft can't confirm as a Discuss marker, never as a hedge in the task such as "confirm which…" or "may need to…". Leave every other task and requirement unmarked. The developer resolves each marker before implementing the story, replacing it with the chosen approach as a technical detail on the task, or by rewording the requirement and any task it affects, with no alternatives or reasoning
 - Always include a QA task to **plan** BDD scenarios, with scenario ideas as nested bullets grouped as in the template. Each idea is a behaviour worth checking: a user journey, a business behaviour, or an edge case such as a limit, tie, empty state or filtered-out item. Between them, the ideas cover every requirement. A requirement can need several ideas, and it needs none when an existing scenario already covers it. For a bug ticket, one idea is the reproduced failure
 - Always include a final QA task to **verify** the implementation by executing the BDD scenarios (via `/execute-scenario`) and fixing any failure until all scenarios pass
 - Use existing file paths discovered during exploration
@@ -212,33 +214,22 @@ If a requirement cannot be mapped to specific files:
 
 2. Use the developer's guidance to complete the task description.
 
-3. Document assumptions made for the developer to review.
+3. Write any assumption that remains as a Discuss marker on the task.
 
-### Phase 5: Present to Developer
+### Phase 5: Save and Hand Over
 
-1. **Show the complete draft markdown** in a code block, one per slice when split.
-
-2. **Highlight areas needing review:**
-   - Tasks where file paths were uncertain (marked with assumptions)
-   - Requirements that may need clarification
-   - Any gaps between the story acceptance criteria and generated tasks
-   - Requirements merged or contradicting across tickets, when there is more than one
-   - Any Figma link from Phase 1 that no task references
-   - Tasks marked [Risk: …] or [Discuss: …], to resolve and delete before implementing
-
-3. **Suggest output path:**
+1. **Choose the output path:**
    - If an output path was provided, use it
-   - Otherwise, suggest based on codebase structure (e.g., `src/[module]/docs/[feature]-story.md`)
-   - When split, suggest one path per slice side by side, `src/[module]/docs/[feature]-[index]-[slice]-story.md`, numbered from 1 in slice order, with `[slice]` naming its behaviour (e.g., `invoices-2-export-csv-story.md`)
+   - Otherwise, choose one based on codebase structure (e.g., `src/[module]/docs/[feature]-story.md`)
+   - When split, save the slices side by side in that folder as `[feature]-[index]-[slice]-story.md`, numbered from 1 in slice order, with `[slice]` naming its behaviour (e.g., `invoices-2-export-csv-story.md`)
 
-4. **Ask for confirmation** before writing the file:
-   ```
-   Would you like me to save this draft to [suggested/path/story.md]?
+2. **Write the file** without printing the draft or asking for confirmation; the developer can move or rename it. The one exception is a file already at the path: ask with AskUserQuestion whether to overwrite it or save under another name. When split, check every slice's path first and ask once, before writing any.
 
-   Please review the draft and let me know if you'd like any changes before I save it.
-   ```
-
-5. **Write the file** only after the developer confirms, asking once for all slices when split, then point them to `story-flow:review-story` as the next step, with the first slice when split, which reviews every slice together, followed by `story-flow:analyze-tasks` for each file once the review is done.
+3. **Close with a short message**, not the draft or a list of its markers:
+   - The path of each file saved, first
+   - How many `[Discuss: …]` and `[Risk: …]` markers it has, to resolve before implementing
+   - Requirements merged across tickets, and setup problems such as a failed Figma fetch or a related repository that isn't available locally. Anything else that needs a decision belongs in the story as a marker
+   - The next step: settle the markers, then `story-flow:review-story` with the first slice when split, which reviews every slice together, followed by `story-flow:analyze-tasks` for each file once the review is done
 
 ## Example Output
 
