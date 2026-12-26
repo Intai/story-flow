@@ -2,6 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import {
   formatAccept,
+  formatAnalyzePrompt,
   formatReviewPrompt,
   formatSkips,
   moveFinding,
@@ -76,6 +77,14 @@ test('formatReviewPrompt names every slice, the command and the tool', () => {
   expect(prompt).toContain('`mcp__story-flow__show_findings`')
   expect(prompt).toContain('never with AskUserQuestion')
   expect(formatReviewPrompt('/repo', ['/repo/a.md'])).toContain('Review this story:\n- a.md\n')
+})
+
+test('formatAnalyzePrompt runs the command once for each slice', () => {
+  const prompt = formatAnalyzePrompt('/repo', ['/repo/docs/a-1-x-story.md', '/repo/docs/a-2-y-story.md'])
+  expect(prompt).toContain('slices of one story:\n- docs/a-1-x-story.md\n- docs/a-2-y-story.md\n')
+  expect(prompt).toContain('`story-flow:analyze-tasks` command through the Skill tool once for each slice')
+  expect(prompt).toContain('never with AskUserQuestion')
+  expect(formatAnalyzePrompt('/repo', ['/repo/a.md'])).toContain('giving it `@a.md`.')
 })
 
 test('formatAccept carries the proposal', () => {

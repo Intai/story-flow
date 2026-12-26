@@ -233,7 +233,7 @@ If a requirement cannot be mapped to specific files:
    - The path of each file saved, first
    - How many `[Discuss: …]` and `[Risk: …]` markers it has, to resolve before implementing
    - Requirements merged across tickets, and setup problems such as a failed Figma fetch or a related repository that isn't available locally. Anything else that needs a decision belongs in the story as a marker
-   - The next step: review the story, every slice together when split, either with the **Review story** button on the page, which `/open-story` opens again, or with `/story-flow:review-story` and the first slice, followed by `/story-flow:analyze-tasks` for each file once the review is done
+   - The next step: review the story, every slice together when split, either with the **Review story** button on the page, which `/open-story` opens again, or with `/story-flow:review-story` and the first slice, followed, once the review is done, by the **Analyze tasks** button on the page or `/story-flow:analyze-tasks` for each file
 
 ## Example Output
 

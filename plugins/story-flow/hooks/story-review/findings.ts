@@ -132,16 +132,39 @@ export function settleApplying(findings: ReviewFinding[], isAnswered: boolean): 
     : findings.map(one => (one.state === 'applying' ? { ...one, state: 'open' as const } : one))
 }
 
+const NO_DIALOG =
+  "ask me anything in a message that ends your turn, never with AskUserQuestion: I can't answer a dialog from there."
+
+function listPaths(root: string, paths: string[]): string {
+  return paths.map(path => `- ${relativePath(root, path)}`).join('\n')
+}
+
 export function formatReviewPrompt(root: string, paths: string[]): string {
-  const names = paths.map(path => `- ${relativePath(root, path)}`).join('\n')
   const [first = ''] = paths
 
   return `${paths.length > 1 ? 'Review these slices of one story together' : 'Review this story'}:
-${names}
+${listPaths(root, paths)}
 
 Run the \`story-flow:review-story\` command through the Skill tool, giving it \`@${relativePath(root, first)}\` and the ticket IDs on the story's \`Tickets:\` line. If it has no such line, first ask me for the ticket IDs, or whether to review without one.
 
-I am reading in the browser, so show the findings as cards with the \`${SHOW_FINDINGS_TOOL}\` tool, and ask me anything in a message that ends your turn, never with AskUserQuestion: I can't answer a dialog from there.`
+I am reading in the browser, so show the findings as cards with the \`${SHOW_FINDINGS_TOOL}\` tool, and ${NO_DIALOG}`
+}
+
+// The command takes one story and stops after it, so it runs once for each slice.
+export function formatAnalyzePrompt(root: string, paths: string[]): string {
+  const [first = ''] = paths
+  const command = 'Run the `story-flow:analyze-tasks` command through the Skill tool'
+
+  return `${paths.length > 1 ? 'Analyze the tasks of each of these slices of one story' : 'Analyze the tasks of this story'}:
+${listPaths(root, paths)}
+
+${
+  paths.length > 1
+    ? `${command} once for each slice, one after another, giving it that slice alone as \`@path\`. Go on to the next slice when one is done, and end your turn only after the last.`
+    : `${command}, giving it \`@${relativePath(root, first)}\`.`
+}
+
+I am reading in the browser, so ${NO_DIALOG}`
 }
 
 function quoteLines(text: string): string {

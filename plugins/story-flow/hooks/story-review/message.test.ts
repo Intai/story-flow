@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { formatPrompt, parseServerMessage, parseStoryArgument, relativePath, takeLines } from './message'
+import { formatPrompt, formatUnsent, parseServerMessage, parseStoryArgument, relativePath, takeLines } from './message'
 
 const COMMENT = { id: 'c1', path: '/repo/docs/profile-story.md', line: 14, quote: 'maximum length of 100', comment: 'should be 50' }
 
@@ -24,6 +24,7 @@ describe('parseServerMessage', () => {
   test('reads a review, an accepted and a skipped finding, and a reply to one', () => {
     for (const message of [
       { type: 'review', id: 'r1', paths: ['/repo/a.md'] },
+      { type: 'analyze', id: 'r2', paths: ['/repo/a.md'] },
       { type: 'accept', id: 'm1', findingId: '2' },
       { type: 'skip', findingId: '2', isUndone: false },
       { type: 'skip', findingId: '2', isUndone: true },
@@ -75,4 +76,9 @@ test('parseStoryArgument takes a mention, a quoted path and escaped spaces', () 
   expect(parseStoryArgument(' @docs/a-story.md ')).toBe('docs/a-story.md')
   expect(parseStoryArgument('"my docs/a.md"')).toBe('my docs/a.md')
   expect(parseStoryArgument('my\\ docs/a.md')).toBe('my docs/a.md')
+})
+
+test('formatUnsent gives the reason and the way out', () => {
+  expect(formatUnsent('a Stop stands.')).toContain('this: a Stop stands. If you interrupted Claude, send any message in the terminal')
+  expect(formatUnsent('')).toContain('did not take this. If')
 })

@@ -131,17 +131,17 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
     }
 
     // The session has cleared its conversation, so the page's starts over with it.
-    if (event.type === 'review-started') {
+    if (event.type === 'run-started') {
       findings = []
       messages = [
         { id: randomUUID(), from: 'note', text: event.note },
-        { id: event.id, from: 'reader', text: 'Review the story', state: 'queued' },
+        { id: event.id, from: 'reader', text: event.text, state: 'queued' },
       ]
       for (const client of clients) sendSnapshot(client)
     }
 
-    if (event.type === 'review-failed') {
-      putMessage({ id: randomUUID(), from: 'note', text: event.note })
+    if (event.type === 'run-failed') {
+      if (event.note) putMessage({ id: randomUUID(), from: 'note', text: event.note })
       // A turn may have started meanwhile, and still runs.
       const { isStarting, ...rest } = status
       setStatus(rest)
@@ -150,6 +150,7 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
     if (event.type === 'unsent') {
       const unsent = messages.find(message => message.id === event.id)
       if (unsent !== undefined) putMessage({ ...unsent, state: 'unsent' })
+      if (event.note) putMessage({ id: randomUUID(), from: 'note', text: event.note })
     }
 
     // A dialog the reader opened themselves, with no turn running, is nothing to wait for.
@@ -190,15 +191,16 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
     return { id }
   }
 
-  const startReviewing = async () => {
+  // A review or an analysis of every slice, as `kind` says.
+  const startRun = async kind => {
     const paths = (await listStories()).map(name => join(folder, name))
     const isBusy = status.isWorking || status.isStarting || messages.some(message => message.state === 'queued')
 
-    if (isBusy) throw new RequestError(409, 'Claude is working. Start the review when it is done.')
+    if (isBusy) throw new RequestError(409, 'Claude is working. Try again when it is done.')
 
     const id = randomUUID()
-    setStatus({ isWorking: false, isStarting: true })
-    emit({ type: 'review', id, paths })
+    setStatus({ isWorking: false, isStarting: kind })
+    emit({ type: kind, id, paths })
 
     return { id }
   }
@@ -239,7 +241,8 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
 
   const actions = {
     '/comment': acceptComment,
-    '/review': startReviewing,
+    '/review': () => startRun('review'),
+    '/analyze': () => startRun('analyze'),
     '/accept': acceptFinding,
     '/skip': skipFinding,
   }

@@ -247,7 +247,7 @@ test('accepted findings each take a turn, and open again when it is cut short', 
   page.session.entered = () => ({ drop: 'stopped' })
   await page.say({ type: 'accept', id: 'm3', findingId: '2' })
   expect(page.shown()).toEqual(['2 open', '3 skipped'])
-  expect(page.sent.some(event => event.type === 'unsent' && event.id === 'm3')).toBe(true)
+  expect(page.sent.find(event => event.type === 'unsent' && event.id === 'm3')?.note).toContain('did not take this: stopped. If you interrupted')
 })
 
 test('the next prompt, from the page or typed, tells Claude which findings were skipped', async ($, on) => {
@@ -280,27 +280,29 @@ test('the next prompt, from the page or typed, tells Claude which findings were 
 })
 
 // The kit has no conversation to clear, so its load ends in a refusal, after the session.end a clear raises.
-test('clearing for a review leaves the page open, and a typed /clear closes it', async ($, on) => {
-  const page = await openPage($, on)
-  await page.open()
-  await page.show([FINDING])
-  await page.say({ type: 'review', id: 'r1', paths: ['/repo/docs/a-story.md'] })
-  expect(page.closed).toEqual([])
-  expect(page.shown()).toEqual(['1 open'])
-  expect(page.prompts).toEqual([])
+for (const type of ['review', 'analyze']) {
+  test(`clearing to ${type} leaves the page open, and a typed /clear closes it`, async ($, on) => {
+    const page = await openPage($, on)
+    await page.open()
+    await page.show([FINDING])
+    await page.say({ type, id: 'r1', paths: ['/repo/docs/a-story.md'] })
+    expect(page.closed).toEqual([])
+    expect(page.shown()).toEqual(['1 open'])
+    expect(page.prompts).toEqual([])
 
-  await $.session.end({ reason: 'clear', sessionId: 's2', resume: { id: 's2' } } as never)
-  expect(page.closed.length).toBe(1)
-})
+    await $.session.end({ reason: 'clear', sessionId: 's2', resume: { id: 's2' } } as never)
+    expect(page.closed.length).toBe(1)
+  })
 
-test('the review does not start when the conversation cannot be cleared', async ($, on) => {
-  const page = await openPage($, on)
-  await page.open()
-  await page.show([FINDING])
-  page.session.load = () => ({ skip: 'a hook said no' })
-  await page.say({ type: 'review', id: 'r1', paths: ['/repo/docs/a-story.md'] })
+  test(`${type} does not start when the conversation cannot be cleared`, async ($, on) => {
+    const page = await openPage($, on)
+    await page.open()
+    await page.show([FINDING])
+    page.session.load = () => ({ skip: 'a hook said no' })
+    await page.say({ type, id: 'r1', paths: ['/repo/docs/a-story.md'] })
 
-  expect(page.prompts).toEqual([])
-  expect(page.sent.find(event => event.type === 'review-failed')?.note).toContain('a hook said no')
-  expect(page.shown()).toEqual(['1 open'])
-})
+    expect(page.prompts).toEqual([])
+    expect(page.sent.find(event => event.type === 'run-failed')?.note).toContain('a hook said no')
+    expect(page.shown()).toEqual(['1 open'])
+  })
+}

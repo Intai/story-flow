@@ -41,6 +41,7 @@ import { describeActivity, OPEN_STORY_TOOL } from './story-review/activity'
 import {
   FINDINGS_SCHEMA,
   formatAccept,
+  formatAnalyzePrompt,
   formatReviewPrompt,
   formatSkips,
   moveFinding,
@@ -51,8 +52,8 @@ import {
   skippedIds,
 } from './story-review/findings'
 import type { ReviewFinding } from './story-review/findings'
-import { formatPrompt, parseServerMessage, parseStoryArgument, takeLines } from './story-review/message'
-import type { ReviewComment, ReviewReady } from './story-review/message'
+import { formatPrompt, formatUnsent, parseServerMessage, parseStoryArgument, takeLines } from './story-review/message'
+import type { ReviewComment, ReviewReady, RunKind } from './story-review/message'
 import {
   assignTaskAgent,
   claimStoryOwner,
@@ -365,6 +366,11 @@ type StoryReview = { server: ReviewServer; storyPath: string; ready?: ReviewRead
 
 const OPEN_STORY = 'open-story'
 
+const RUNS: Record<RunKind, { name: string; text: string; format: (root: string, paths: string[]) => string }> = {
+  review: { name: 'review', text: 'Review the story', format: formatReviewPrompt },
+  analyze: { name: 'analysis', text: 'Analyze the tasks', format: formatAnalyzePrompt },
+}
+
 // Held by the module, not in `$.state`: only the load that started a server can use it, and a
 // reload ends it.
 let review: StoryReview | undefined
@@ -424,18 +430,20 @@ async function submitFromPage($: EngineInterface, opened: StoryReview, id: strin
   const { note, takeBack } = tellSkips()
   const text = note === undefined ? prompt.text : `${prompt.text}\n\n${note}`
   opened.sent.set(id, { ...prompt, text })
+  let reason: string
 
   try {
     // The reader wrote it or pressed the button for it, so Claude reads it as it does a typed prompt.
     const entered = await $.prompt.submit({ text, asUser: true })
     if (entered.drop === undefined) return true
-  } catch {
-    // Told below, as a dropped prompt is.
+    reason = entered.drop
+  } catch (error) {
+    reason = error instanceof Error ? error.message : String(error)
   }
 
   takeBack()
   opened.sent.delete(id)
-  await sendToReview($, { type: 'unsent', id })
+  await sendToReview($, { type: 'unsent', id, note: formatUnsent(reason) })
   return false
 }
 
@@ -477,12 +485,13 @@ async function clearConversation($: EngineInterface): Promise<string | undefined
   }
 }
 
-// Reviews in a new conversation, so that nothing said while drafting sways it.
-async function startReviewFromPage($: EngineInterface, opened: StoryReview, id: string, paths: string[]) {
+// Runs in a new conversation, so that nothing said before sways it.
+async function startRunFromPage($: EngineInterface, opened: StoryReview, kind: RunKind, id: string, paths: string[]) {
+  const { name, text, format } = RUNS[kind]
   const failure = await clearConversation($)
 
   if (failure !== undefined) {
-    await sendToReview($, { type: 'review-failed', note: `The review did not start: ${failure}.` })
+    await sendToReview($, { type: 'run-failed', note: `The ${name} did not start: ${failure}.` })
     return
   }
 
@@ -490,14 +499,16 @@ async function startReviewFromPage($: EngineInterface, opened: StoryReview, id: 
   toldSkips = []
   opened.sent.clear()
   await sendToReview($, {
-    type: 'review-started',
+    type: 'run-started',
     id,
+    text,
     note: 'New conversation. Run /resume in the terminal to return to the last one.',
   })
   await showFindings($, [])
 
-  if (!(await submitFromPage($, opened, id, { text: formatReviewPrompt(await $.session.root(), paths) }))) {
-    await sendToReview($, { type: 'review-failed', note: 'The review did not start: its prompt was not sent.' })
+  if (!(await submitFromPage($, opened, id, { text: format(await $.session.root(), paths) }))) {
+    // The page has been told why.
+    await sendToReview($, { type: 'run-failed' })
   }
 }
 
@@ -529,7 +540,9 @@ async function readReview($: EngineInterface, opened: StoryReview, onReady: (fai
         if (message?.type === 'comment') void submitComment($, opened, message.comment)
         if (message?.type === 'accept') void acceptFinding($, opened, message.id, message.findingId)
         if (message?.type === 'skip') void skipFinding($, message.findingId, message.isUndone)
-        if (message?.type === 'review') void startReviewFromPage($, opened, message.id, message.paths)
+        if (message?.type === 'review' || message?.type === 'analyze') {
+          void startRunFromPage($, opened, message.type, message.id, message.paths)
+        }
       }
     }
   } catch {

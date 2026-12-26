@@ -235,6 +235,20 @@
   #keys { flex: 1; }
   .primary { padding: 6px 16px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; }
   .primary:disabled { opacity: 0.5; cursor: default; }
+  .composer { container-type: inline-size; }
+  /* The longest label leaves no room for the hint, which would wrap. Its space stays, to hold the buttons right. */
+  @container (max-width: 360px) { .actions:has(> .is-long:not([hidden])) #keys { visibility: hidden; height: 0; } }
+  .split { position: relative; display: flex; }
+  .split > .secondary { white-space: nowrap; }
+  .split > #run:has(+ :not([hidden])) { border-radius: 6px 0 0 6px; }
+  #more { display: grid; place-items: center; width: 32px; margin-left: -1px; padding: 0; border-radius: 0 6px 6px 0; }
+  #more svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .split > .secondary:is(:hover, :focus-visible) { z-index: 1; }
+  .menu { position: absolute; right: 0; bottom: calc(100% + 4px); z-index: 2; min-width: 100%; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); }
+  .menu button { display: block; width: 100%; padding: 5px 10px; border: 0; border-radius: 4px; background: none; color: var(--text); font-size: 15px; text-align: left; white-space: nowrap; }
+  .menu button::before { content: "✓"; display: inline-block; width: 20px; visibility: hidden; }
+  .menu button[aria-checked="true"]::before { visibility: visible; }
+  .menu button:is(:hover, :focus-visible) { background: var(--code); }
   .problem { margin: 8px 0 0; color: var(--risk); font-size: 14px; }
   #comment-on { position: absolute; z-index: 2; box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); }
 
@@ -317,7 +331,7 @@ if (chosenTheme) document.documentElement.style.colorScheme = chosenTheme
       </div>
       <label for="comment" id="label">Reply to Claude</label>
       <textarea id="comment"></textarea>
-      <div class="actions"><span id="keys"></span><button type="button" class="secondary" id="review" title="Starts a new conversation" aria-description="Starts a new conversation" disabled>Review story</button><button class="primary" id="send" disabled>Send</button></div>
+      <div class="actions"><span id="keys"></span><div class="split" id="next"><button type="button" class="secondary" id="run" title="Starts a new conversation" aria-description="Starts a new conversation" disabled>Review story</button><button type="button" class="secondary" id="more" aria-label="Choose a step" title="Choose a step" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="menu" id="menu" role="menu" aria-labelledby="more" hidden><button type="button" role="menuitemradio" data-step="review"></button><button type="button" role="menuitemradio" data-step="analyze"></button></div></div><button class="primary" id="send" disabled>Send</button></div>
       <p class="problem" id="problem" role="alert" hidden></p>
     </form>
   </aside>
@@ -343,6 +357,8 @@ let isSidebarOver = false
 // The messages that arrived while the panel was hidden.
 let unread = saved.unread ?? []
 let isSending = false
+// The step the button runs: a review, until the findings of one are resolved or the reader picks the other.
+let chosenStep = saved.chosenStep ?? 'review'
 // The slices of the story, and every finding of its review.
 let names = []
 let findings = []
@@ -351,7 +367,7 @@ let refusals = {}
 // The line each finding was last placed at, for one whose text Claude is changing.
 const lastLines = {}
 
-const save = () => sessionStorage.setItem(STORE, JSON.stringify({ name, draft, scrollMark, messagesTop, isCollapsed, isSidebarShown, unread }))
+const save = () => sessionStorage.setItem(STORE, JSON.stringify({ name, draft, scrollMark, messagesTop, isCollapsed, isSidebarShown, unread, chosenStep }))
 
 function element(tag, className, text) {
   const made = document.createElement(tag)
@@ -892,22 +908,81 @@ function drawFindings() {
 function drawReview() {
   const isBusy = status.isWorking || status.isStarting || byId('messages').querySelector('.is-queued') !== null
 
-  byId('review').textContent = names.length > 1 ? 'Review all slices' : 'Review story'
-  byId('review').hidden = findings.some(finding => finding.state !== 'skipped')
-  byId('review').disabled = !isConnected || isBusy
+  const step = currentStep()
+  const labels = { review: names.length > 1 ? 'Review all slices' : 'Review story', analyze: 'Analyze tasks' }
+
+  byId('run').textContent = labels[step]
+  for (const item of menuItems()) {
+    item.textContent = labels[item.dataset.step]
+    item.setAttribute('aria-checked', String(item.dataset.step === step))
+  }
+  byId('more').hidden = !hasTasks()
+  byId('next').classList.toggle('is-long', step === 'review' && names.length > 1)
+  byId('next').hidden = hasUnresolved()
+  byId('run').disabled = byId('more').disabled = !isConnected || isBusy
+  if (byId('next').hidden || byId('more').hidden || byId('more').disabled) setMenu(false)
 }
 
-byId('review').addEventListener('click', async () => {
-  byId('review').disabled = true
+const hasUnresolved = () => findings.some(finding => finding.state !== 'skipped')
+
+// Without tasks there is nothing to analyze, and so nothing to choose.
+const hasTasks = () => story.querySelector('li.task') !== null
+const currentStep = () => (hasTasks() ? chosenStep : 'review')
+const menuItems = () => [...byId('menu').children]
+
+function setMenu(isOpen) {
+  byId('menu').hidden = !isOpen
+  byId('more').setAttribute('aria-expanded', String(isOpen))
+  if (isOpen) menuItems().find(item => item.dataset.step === currentStep()).focus()
+}
+
+async function startStep(step) {
+  byId('run').disabled = byId('more').disabled = true
 
   try {
-    await call('/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    await call(`/${step}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
     byId('problem').hidden = true
   } catch (error) {
     byId('problem').textContent = `Not started. ${error instanceof TypeError ? 'Run /open-story again in Claude, then try again.' : error.message}`
     byId('problem').hidden = false
     drawReview()
   }
+}
+
+byId('run').addEventListener('click', () => startStep(currentStep()))
+byId('more').addEventListener('click', () => setMenu(byId('menu').hidden))
+// Only changes the button, as either step clears the conversation: a stray click must not start one.
+byId('menu').addEventListener('click', event => {
+  const item = event.target.closest('button')
+  if (item === null) return
+
+  chosenStep = item.dataset.step
+  save()
+  drawReview()
+  setMenu(false)
+  byId('run').focus()
+})
+byId('next').addEventListener('keydown', event => {
+  const isOpen = !byId('menu').hidden
+
+  if (event.key === 'Escape' && isOpen) {
+    event.stopPropagation()
+    setMenu(false)
+    byId('more').focus()
+  }
+  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.target !== byId('run')) {
+    event.preventDefault()
+    const items = menuItems()
+    const move = event.key === 'ArrowDown' ? 1 : -1
+    if (isOpen) items.at((items.indexOf(document.activeElement) + move) % items.length).focus()
+    else setMenu(true)
+  }
+})
+byId('next').addEventListener('focusout', event => {
+  if (event.relatedTarget && !byId('next').contains(event.relatedTarget)) setMenu(false)
+})
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('#next')) setMenu(false)
 })
 
 function drawSlices() {
@@ -1154,7 +1229,7 @@ function drawElapsed() {
 
 function describeProgress({ isWorking, isWaiting, isStarting, activity }) {
   if (!isConnected) return ''
-  if (isStarting) return 'Starting the review'
+  if (isStarting) return isStarting === 'analyze' ? 'Starting the analysis' : 'Starting the review'
   if (isWorking) return isWaiting ? 'Waiting for you in the terminal' : activity || 'Thinking'
 
   return byId('messages').querySelector('.is-queued') ? 'Sending to Claude' : ''
@@ -1228,10 +1303,13 @@ events.addEventListener('status', event => {
 events.addEventListener('findings', event => {
   // At the top, the summary of what has just been found is what to see.
   const mark = scrollY === 0 ? undefined : markScroll()
+  const hadUnresolved = hasUnresolved()
   findings = JSON.parse(event.data)
+  if (hadUnresolved && !hasUnresolved()) chosenStep = 'analyze'
   drawFindings()
   restoreScroll(mark)
   drawDraft()
+  save()
 })
 events.addEventListener('story', () => showStory())
 events.addEventListener('error', () => {

@@ -157,7 +157,7 @@ describe('server', () => {
     call('/comment', { method: 'POST', headers: { origin, ...headers }, body: JSON.stringify(body) })
 
   test('refuses a missing or wrong token, on every path', async () => {
-    for (const path of ['/', '/story', '/events', '/comment', '/review', '/accept', '/skip']) {
+    for (const path of ['/', '/story', '/events', '/comment', '/review', '/analyze', '/accept', '/skip']) {
       assert.equal((await call(path, { headers: { 'x-story-token': '' } })).status, 403)
       assert.equal((await call(path, { headers: { 'x-story-token': 'x'.repeat(48) } })).status, 403)
     }
@@ -166,7 +166,7 @@ describe('server', () => {
   test('refuses another host and another origin', async () => {
     assert.equal((await call('/story', { headers: { host: `evil.test:${review.port}` } })).status, 403)
     assert.equal((await post({ comment: 'x' }, { origin: 'https://evil.test' })).status, 403)
-    for (const path of ['/comment', '/review', '/accept', '/skip']) {
+    for (const path of ['/comment', '/review', '/analyze', '/accept', '/skip']) {
       assert.equal((await call(path, { method: 'POST', body: '{"comment":"x"}' })).status, 403)
     }
     assert.deepEqual(emitted, [])
@@ -259,34 +259,36 @@ describe('server', () => {
     assert.deepEqual(emitted.at(-1), { type: 'skip', findingId: '2', isUndone: true })
 
     assert.equal((await act('/review')).status, 409)
-    review.receive({ type: 'unsent', id })
-    assert.match((await snapshot()).text, /"state":"unsent"/)
+    review.receive({ type: 'unsent', id, note: 'Interrupted.' })
+    assert.match((await snapshot()).text, /"state":"unsent".*"from":"note","text":"Interrupted\."/)
     await post({ comment: 'why?', quote: 'T', findingId: '2' })
     assert.equal(emitted.at(-1).findingId, '2')
     review.receive({ type: 'unsent', id: emitted.at(-1).id })
   })
 
-  test('starts a review once, in a conversation of its own', async () => {
-    const start = () => call('/review', { method: 'POST', headers: { origin } })
-    assert.equal((await start()).status, 202)
-    const { id, ...event } = emitted.at(-1)
-    assert.deepEqual(event, { type: 'review', paths: [join(folder, 'profile-story.md')] })
-    assert.equal((await start()).status, 409)
+  for (const [kind, said] of [['review', 'Review the story'], ['analyze', 'Analyze the tasks']]) {
+    test(`starts to ${kind} once, in a conversation of its own`, async () => {
+      const start = () => call(`/${kind}`, { method: 'POST', headers: { origin } })
+      assert.equal((await start()).status, 202)
+      const { id, ...event } = emitted.at(-1)
+      assert.deepEqual(event, { type: kind, paths: [join(folder, 'profile-story.md')] })
+      assert.equal((await start()).status, 409)
 
-    review.receive({ type: 'start', text: 'typed meanwhile', since: 1 })
-    review.receive({ type: 'review-failed', note: 'Busy.' })
-    assert.match((await snapshot()).text, /Busy\..*"isWorking":true/)
-    review.receive({ type: 'reply', text: 'Done.' })
+      review.receive({ type: 'start', text: 'typed meanwhile', since: 1 })
+      review.receive({ type: 'run-failed', note: 'Busy.' })
+      assert.match((await snapshot()).text, /Busy\..*"isWorking":true/)
+      review.receive({ type: 'reply', text: 'Done.' })
 
-    assert.equal((await start()).status, 202)
-    review.receive({ type: 'review-started', id: emitted.at(-1).id, note: 'New conversation.' })
-    const { text } = await snapshot()
-    assert.ok(!text.includes('Busy.'))
-    assert.match(text, /New conversation\..*Review the story.*"findings":\[\].*"isStarting":true/)
-    review.receive({ type: 'start', commentId: emitted.at(-1).id, since: 1 })
-    review.receive({ type: 'reply', text: 'Three findings.' })
-    assert.match((await snapshot()).text, /"isWorking":false}/)
-  })
+      assert.equal((await start()).status, 202)
+      review.receive({ type: 'run-started', id: emitted.at(-1).id, text: said, note: 'New conversation.' })
+      const { text } = await snapshot()
+      assert.ok(!text.includes('Busy.'))
+      assert.match(text, new RegExp(`New conversation\\..*${said}.*"findings":\\[\\].*"isStarting":"${kind}"`))
+      review.receive({ type: 'start', commentId: emitted.at(-1).id, since: 1 })
+      review.receive({ type: 'reply', text: 'Three findings.' })
+      assert.match((await snapshot()).text, /"isWorking":false}/)
+    })
+  }
 
   test('takes any port when the wanted one is in use', async () => {
     const other = await startReview({ storyPath: join(folder, 'profile-story.md'), port: review.port, emit: () => {} })
