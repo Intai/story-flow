@@ -1,8 +1,11 @@
-export type ReviewComment = { id: string; path: string; line?: number; quote: string; comment: string }
+export type ReviewComment = { id: string; path: string; line?: number; quote: string; comment: string; findingId?: string }
 export type ReviewReady = { url: string; port: number; token: string }
 export type ServerMessage =
   | { type: 'ready'; ready: ReviewReady }
   | { type: 'comment'; comment: ReviewComment }
+  | { type: 'review'; id: string; paths: string[] }
+  | { type: 'accept'; id: string; findingId: string }
+  | { type: 'skip'; findingId: string; isUndone: boolean }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -28,7 +31,7 @@ export function parseServerMessage(line: string): ServerMessage | undefined {
 
   if (!isRecord(value)) return undefined
 
-  const { type, url, port, token, id, path, line: lineNumber, quote, comment } = value
+  const { type, url, port, token, id, path, line: lineNumber, quote, comment, findingId, paths, isUndone } = value
 
   if (type === 'ready' && typeof url === 'string' && typeof port === 'number' && typeof token === 'string') {
     return { type, ready: { url, port, token } }
@@ -43,9 +46,23 @@ export function parseServerMessage(line: string): ServerMessage | undefined {
   ) {
     return {
       type,
-      comment: { id, path, line: typeof lineNumber === 'number' ? lineNumber : undefined, quote, comment },
+      comment: {
+        id,
+        path,
+        line: typeof lineNumber === 'number' ? lineNumber : undefined,
+        quote,
+        comment,
+        ...(typeof findingId === 'string' ? { findingId } : {}),
+      },
     }
   }
+
+  if (type === 'review' && typeof id === 'string' && Array.isArray(paths) && paths.every(one => typeof one === 'string')) {
+    return { type, id, paths }
+  }
+
+  if (type === 'accept' && typeof id === 'string' && typeof findingId === 'string') return { type, id, findingId }
+  if (type === 'skip' && typeof findingId === 'string') return { type, findingId, isUndone: isUndone === true }
 
   return undefined
 }
@@ -57,10 +74,11 @@ export function relativePath(root: string, path: string): string {
 }
 
 // A comment on no text is a reply to what Claude last said, so it goes as typed.
-export function formatPrompt(root: string, { path, line, quote, comment }: ReviewComment): string {
+export function formatPrompt(root: string, { path, line, quote, comment, findingId }: ReviewComment): string {
   if (quote.trim() === '') return comment.trim()
 
-  const place = relativePath(root, path) + (line === undefined ? '' : `:${line}`)
+  const lineSuffix = line === undefined ? '' : `:${line}`
+  const place = (findingId === undefined ? '' : `On finding ${findingId} in `) + relativePath(root, path) + lineSuffix
   const quoted = quote
     .trim()
     .split('\n')

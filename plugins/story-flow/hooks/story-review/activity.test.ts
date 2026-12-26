@@ -25,6 +25,7 @@ describe('describeActivity', () => {
     expect(describeActivity({ tool: 'mcp__plugin_story-flow_playwright__browser_click' })).toBe('Using browser click')
     expect(describeActivity({ tool: 'Skill' })).toBe('Using Skill')
     expect(describeActivity({ tool: 'mcp__story-flow__open_story' })).toBe('Opening the story')
+    expect(describeActivity({ tool: 'mcp__story-flow__show_findings' })).toBe('Showing the findings')
   })
 
   test('copes with missing, odd and long input', () => {

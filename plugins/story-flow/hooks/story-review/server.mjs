@@ -73,12 +73,16 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
   const clients = new Set()
   let messages = []
   let status = { isWorking: false }
+  // Kept by the session, which sends the whole list again whenever one changes.
+  let findings = []
 
   const listStories = async () => selectSlices(await readdir(folder), storyName)
 
   const broadcast = (event, value) => {
     for (const client of clients) client.write(`event: ${event}\ndata: ${JSON.stringify(value)}\n\n`)
   }
+
+  const sendSnapshot = client => client.write(`event: snapshot\ndata: ${JSON.stringify(snapshot())}\n\n`)
 
   const setStatus = next => {
     status = next
@@ -93,6 +97,13 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
     broadcast('message', message)
   }
 
+  const setFindings = next => {
+    findings = next
+    broadcast('findings', findings)
+  }
+
+  const snapshot = () => ({ messages, findings, ...status })
+
   const receive = event => {
     if (event.type === 'start') {
       const comment = messages.find(message => message.id === event.commentId)
@@ -105,6 +116,40 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
       if (event.text) putMessage({ id: randomUUID(), from: 'claude', html: renderReply(event.text) })
       if (event.note) putMessage({ id: randomUUID(), from: 'note', text: event.note })
       setStatus({ isWorking: false })
+    }
+
+    if (event.type === 'findings') {
+      setFindings(
+        event.findings.map(({ quote, ...finding }) => ({
+          ...finding,
+          detail: renderReply(finding.detail),
+          proposal: renderReply(finding.proposal),
+          // As the story shows it: a quote copied from the file still holds its markdown.
+          quote: quote && { text: quote, html: renderReply(quote) },
+        })),
+      )
+    }
+
+    // The session has cleared its conversation, so the page's starts over with it.
+    if (event.type === 'review-started') {
+      findings = []
+      messages = [
+        { id: randomUUID(), from: 'note', text: event.note },
+        { id: event.id, from: 'reader', text: 'Review the story', state: 'queued' },
+      ]
+      for (const client of clients) sendSnapshot(client)
+    }
+
+    if (event.type === 'review-failed') {
+      putMessage({ id: randomUUID(), from: 'note', text: event.note })
+      // A turn may have started meanwhile, and still runs.
+      const { isStarting, ...rest } = status
+      setStatus(rest)
+    }
+
+    if (event.type === 'unsent') {
+      const unsent = messages.find(message => message.id === event.id)
+      if (unsent !== undefined) putMessage({ ...unsent, state: 'unsent' })
     }
 
     // A dialog the reader opened themselves, with no turn running, is nothing to wait for.
@@ -130,6 +175,7 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
     const comment = typeof body?.comment === 'string' ? body.comment.trim() : ''
     const quote = typeof body?.quote === 'string' ? body.quote.trim() : ''
     const name = typeof body?.name === 'string' ? body.name : storyName
+    const findingId = typeof body?.findingId === 'string' ? body.findingId : undefined
 
     if (comment === '') throw new RequestError(400, 'The comment is empty.')
 
@@ -139,9 +185,63 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
     const id = randomUUID()
 
     putMessage({ id, from: 'reader', text: comment, quote, name, line, state: 'queued' })
-    emit({ type: 'comment', id, path: join(folder, name), line, quote, comment })
+    emit({ type: 'comment', id, path: join(folder, name), line, quote, comment, ...(findingId && { findingId }) })
 
     return { id }
+  }
+
+  const startReviewing = async () => {
+    const paths = (await listStories()).map(name => join(folder, name))
+    const isBusy = status.isWorking || status.isStarting || messages.some(message => message.state === 'queued')
+
+    if (isBusy) throw new RequestError(409, 'Claude is working. Start the review when it is done.')
+
+    const id = randomUUID()
+    setStatus({ isWorking: false, isStarting: true })
+    emit({ type: 'review', id, paths })
+
+    return { id }
+  }
+
+  const findFinding = (body, state) => {
+    const finding = findings.find(one => one.id === body?.findingId)
+
+    if (finding === undefined) throw new RequestError(404, 'That finding is no longer open.')
+    if (finding.state !== state) throw new RequestError(409, 'That finding has already been answered.')
+
+    return finding
+  }
+
+  // Changed here at once, ahead of the session's own list, so a second press is refused.
+  const moveFinding = (finding, state) => setFindings(findings.map(one => (one === finding ? { ...one, state } : one)))
+
+  const acceptFinding = async request => {
+    const finding = findFinding(await readBody(request), 'open')
+    const id = randomUUID()
+
+    moveFinding(finding, 'queued')
+    putMessage({ id, from: 'reader', text: 'Accept', quote: finding.title, name: finding.file, state: 'queued' })
+    emit({ type: 'accept', id, findingId: finding.id })
+
+    return { id }
+  }
+
+  const skipFinding = async request => {
+    const body = await readBody(request)
+    const isUndone = body?.isUndone === true
+    const finding = findFinding(body, isUndone ? 'skipped' : 'open')
+
+    moveFinding(finding, isUndone ? 'open' : 'skipped')
+    emit({ type: 'skip', findingId: finding.id, isUndone })
+
+    return { id: finding.id }
+  }
+
+  const actions = {
+    '/comment': acceptComment,
+    '/review': startReviewing,
+    '/accept': acceptFinding,
+    '/skip': skipFinding,
   }
 
   const servePage = async response => {
@@ -160,7 +260,7 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
   const serveEvents = (request, response) => {
     response.writeHead(200, { 'content-type': 'text/event-stream', connection: 'keep-alive' })
     response.write('retry: 1000\n\n')
-    response.write(`event: snapshot\ndata: ${JSON.stringify({ messages, ...status })}\n\n`)
+    sendSnapshot(response)
     clients.add(response)
     request.on('close', () => clients.delete(response))
   }
@@ -183,9 +283,9 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
       const html = renderStory(await readStory(name))
       return sendJson(response, 200, { name, names: await listStories(), html })
     }
-    if (wanted === 'POST /comment') {
+    if (request.method === 'POST' && Object.hasOwn(actions, url.pathname)) {
       if (request.headers.origin !== origin) throw new RequestError(403, 'Unknown origin.')
-      return sendJson(response, 202, await acceptComment(request))
+      return sendJson(response, 202, await actions[url.pathname](request))
     }
 
     throw new RequestError(404, 'Not found.')

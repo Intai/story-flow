@@ -157,7 +157,7 @@ describe('server', () => {
     call('/comment', { method: 'POST', headers: { origin, ...headers }, body: JSON.stringify(body) })
 
   test('refuses a missing or wrong token, on every path', async () => {
-    for (const path of ['/', '/story', '/events', '/comment']) {
+    for (const path of ['/', '/story', '/events', '/comment', '/review', '/accept', '/skip']) {
       assert.equal((await call(path, { headers: { 'x-story-token': '' } })).status, 403)
       assert.equal((await call(path, { headers: { 'x-story-token': 'x'.repeat(48) } })).status, 403)
     }
@@ -166,7 +166,9 @@ describe('server', () => {
   test('refuses another host and another origin', async () => {
     assert.equal((await call('/story', { headers: { host: `evil.test:${review.port}` } })).status, 403)
     assert.equal((await post({ comment: 'x' }, { origin: 'https://evil.test' })).status, 403)
-    assert.equal((await call('/comment', { method: 'POST', body: '{"comment":"x"}' })).status, 403)
+    for (const path of ['/comment', '/review', '/accept', '/skip']) {
+      assert.equal((await call(path, { method: 'POST', body: '{"comment":"x"}' })).status, 403)
+    }
     assert.deepEqual(emitted, [])
   })
 
@@ -230,6 +232,60 @@ describe('server', () => {
     await writeFile(join(folder, 'profile-story.md'), `${await readFile(join(folder, 'profile-story.md'), 'utf8')}\n`)
     await seen(/event: story/)
     request.destroy()
+  })
+
+  test('shows findings, and takes one answer to each', async () => {
+    const act = (path, body) => call(path, { method: 'POST', headers: { origin }, body: JSON.stringify(body) })
+    const finding = { file: 'profile-story.md', priority: 'high', title: 'T', detail: '<img src=x>', proposal: 'Use `a`', quote: '- a **b**' }
+    const states = async () => [...(await snapshot()).text.matchAll(/"state":"(open|queued|skipped)"/g)].map(([, one]) => one)
+    review.receive({ type: 'findings', findings: ['1', '2'].map(id => ({ ...finding, id, state: 'open' })) })
+    const { text } = await snapshot()
+    assert.ok(!text.includes('<img'))
+    assert.match(text, /&lt;img/)
+    assert.match(text, /<strong>b<\/strong>/)
+    assert.match(text, /"priority":"high"/)
+
+    assert.equal((await act('/accept', { findingId: '9' })).status, 404)
+    assert.equal((await act('/accept', { findingId: '1' })).status, 202)
+    assert.deepEqual({ ...emitted.at(-1), id: '' }, { type: 'accept', id: '', findingId: '1' })
+    const { id } = emitted.at(-1)
+    assert.equal((await act('/accept', { findingId: '1' })).status, 409)
+    assert.equal((await act('/skip', { findingId: '1' })).status, 409)
+
+    assert.equal((await act('/skip', { findingId: '2' })).status, 202)
+    assert.equal((await act('/skip', { findingId: '2' })).status, 409)
+    assert.deepEqual(await states(), ['queued', 'queued', 'skipped'])
+    assert.equal((await act('/skip', { findingId: '2', isUndone: true })).status, 202)
+    assert.deepEqual(emitted.at(-1), { type: 'skip', findingId: '2', isUndone: true })
+
+    assert.equal((await act('/review')).status, 409)
+    review.receive({ type: 'unsent', id })
+    assert.match((await snapshot()).text, /"state":"unsent"/)
+    await post({ comment: 'why?', quote: 'T', findingId: '2' })
+    assert.equal(emitted.at(-1).findingId, '2')
+    review.receive({ type: 'unsent', id: emitted.at(-1).id })
+  })
+
+  test('starts a review once, in a conversation of its own', async () => {
+    const start = () => call('/review', { method: 'POST', headers: { origin } })
+    assert.equal((await start()).status, 202)
+    const { id, ...event } = emitted.at(-1)
+    assert.deepEqual(event, { type: 'review', paths: [join(folder, 'profile-story.md')] })
+    assert.equal((await start()).status, 409)
+
+    review.receive({ type: 'start', text: 'typed meanwhile', since: 1 })
+    review.receive({ type: 'review-failed', note: 'Busy.' })
+    assert.match((await snapshot()).text, /Busy\..*"isWorking":true/)
+    review.receive({ type: 'reply', text: 'Done.' })
+
+    assert.equal((await start()).status, 202)
+    review.receive({ type: 'review-started', id: emitted.at(-1).id, note: 'New conversation.' })
+    const { text } = await snapshot()
+    assert.ok(!text.includes('Busy.'))
+    assert.match(text, /New conversation\..*Review the story.*"findings":\[\].*"isStarting":true/)
+    review.receive({ type: 'start', commentId: emitted.at(-1).id, since: 1 })
+    review.receive({ type: 'reply', text: 'Three findings.' })
+    assert.match((await snapshot()).text, /"isWorking":false}/)
   })
 
   test('takes any port when the wanted one is in use', async () => {

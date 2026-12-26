@@ -1,4 +1,5 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 
 const READY = '{"type":"ready","url":"http://127.0.0.1:5000/?token=t","port":5000,"token":"t"}\n'
 const COMMENT = `${JSON.stringify({
@@ -119,7 +120,7 @@ test('Claude can open a story itself, from the main session only', async ($, on)
 })
 
 for (const [where, start, names] of [
-  ['at the terminal', { surface: 'terminal', isInteractive: true }, ['open_story']],
+  ['at the terminal', { surface: 'terminal', isInteractive: true }, ['open_story', 'show_findings']],
   ['headless', { surface: null, isInteractive: false }, []],
   ['in the desktop app', { surface: 'desktop', isInteractive: true }, []],
 ] as const) {
@@ -138,3 +139,168 @@ for (const [where, start, names] of [
     expect(registered).toEqual([...names])
   })
 }
+
+const FINDING = { id: '1', file: 'a-story.md', priority: 'low', title: 'Too long.', detail: 'It is.', proposal: 'Cut it.' }
+
+// A session with a story open, whose page sends what `say` is given.
+async function openPage($: Parameters<TestBody>[0], on: Parameters<TestBody>[1]) {
+  const sent: Record<string, any>[] = []
+  const prompts: string[] = []
+  const contexts: string[] = []
+  const closed: unknown[] = []
+  const pieces: string[] = []
+  let child = 0
+  const session = { load: (): unknown => undefined, entered: (text: string): unknown => ({ text }) }
+  let wake = () => {}
+
+  on('session.root', () => ({ value: '/repo' }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('ui.status', () => ({ value: undefined }))
+  on('ui.panes', () => ({ value: [] }))
+  on('fs.exists', (_, e) => ({ value: e.path === '/repo/docs/a-story.md' }))
+  on('process.open', () => {
+    child += 1
+    pieces.push(READY)
+    return { value: { token: `child-${child}` } } as never
+  })
+  on('process.close', (_, e) => {
+    closed.push(e.token)
+    wake()
+    return { value: undefined } as never
+  })
+  on('process.send', (_, e) => {
+    sent.push(JSON.parse(e.text))
+    return { value: undefined }
+  })
+  on('process.read', async (_, e) => {
+    while (pieces.length === 0 && !closed.includes(e.token)) await new Promise<void>(resolve => (wake = resolve))
+    if (closed.includes(e.token)) return { value: { exit: { code: 0 } } } as never
+    return { value: { stream: 'stdout', text: pieces.shift() } } as never
+  })
+  on('prompt.submit', (_, e) => {
+    prompts.push(e.text)
+    contexts.push((e.context ?? []).join('\n'))
+    return session.entered(e.text) as never
+  })
+  on('session.load', async (_, e, next) => {
+    const loaded = session.load()
+    if (loaded !== undefined) return loaded as never
+    await $.session.end({ reason: 'clear', sessionId: 's1', resume: { id: 's1' } } as never)
+    return next(e)
+  })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }) as never)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+
+  const say = async (event: Record<string, unknown>) => {
+    pieces.push(`${JSON.stringify(event)}\n`)
+    wake()
+    await settle()
+  }
+  // The page's events are handled on their own, with nothing to await.
+  const { settle } = mock.clock(on)
+  const open = () => $.command.run({ command: 'open-story', args: '@docs/a-story.md', ...TYPED })
+  const show = async (findings: unknown, agentId?: string) =>
+    $.tool.call({ tool: 'mcp__story-flow__show_findings', findings, ...(agentId ? { agentId } : {}) } as never)
+  const shown = () => (sent.filter(event => event.type === 'findings').at(-1)?.findings ?? []).map((one: any) => `${one.id} ${one.state}`)
+  const run = (text: string, turnId: string) => $.turn.start({ text, turnId })
+  const end = (reason: string, turnId: string) =>
+    $.turn.complete({ answer: reason === 'answer' ? 'Done.' : '', reason, durationMs: 1, isAborted: false, turnId } as never)
+
+  return { sent, prompts, contexts, closed, session, say, settle, open, show, shown, run, end }
+}
+
+test('findings show only with a page open, from the main session', async ($, on) => {
+  const page = await openPage($, on)
+
+  expect(String((await page.show([FINDING])).result)).toContain('No story page is open')
+  await page.open()
+  expect((await page.show([FINDING], 'a1')).deny).toContain('main session')
+  expect(String((await page.show([{ id: '1' }])).result)).toContain('Finding 1 has no file')
+  expect(page.shown()).toEqual([])
+  expect(String((await page.show([FINDING])).result)).toContain('Showing 1 finding ')
+  expect(page.shown()).toEqual(['1 open'])
+})
+
+test('accepted findings each take a turn, and open again when it is cut short', async ($, on) => {
+  const page = await openPage($, on)
+  await page.open()
+  await page.show(['1', '2', '3'].map(id => ({ ...FINDING, id })))
+  await page.say({ type: 'accept', id: 'm1', findingId: '1' })
+  await page.say({ type: 'accept', id: 'm2', findingId: '2' })
+  await page.say({ type: 'accept', id: 'm2b', findingId: '2' })
+  await page.say({ type: 'skip', findingId: '3', isUndone: false })
+  expect(page.prompts.length).toBe(2)
+  expect(page.shown()).toEqual(['1 queued', '2 queued', '3 skipped'])
+
+  await page.run(page.prompts[0]!, 't1')
+  expect(page.shown()).toEqual(['1 applying', '2 queued', '3 skipped'])
+  await page.end('answer', 't1')
+  expect(page.shown()).toEqual(['2 queued', '3 skipped'])
+
+  await page.run(page.prompts[1]!, 't2')
+  await page.end('aborted', 't2')
+  expect(page.shown()).toEqual(['2 open', '3 skipped'])
+
+  await page.open()
+  expect(page.shown()).toEqual(['2 open', '3 skipped'])
+  page.session.entered = () => ({ drop: 'stopped' })
+  await page.say({ type: 'accept', id: 'm3', findingId: '2' })
+  expect(page.shown()).toEqual(['2 open', '3 skipped'])
+  expect(page.sent.some(event => event.type === 'unsent' && event.id === 'm3')).toBe(true)
+})
+
+test('the next prompt, from the page or typed, tells Claude which findings were skipped', async ($, on) => {
+  const page = await openPage($, on)
+  const comment = (id: string) => page.say({ type: 'comment', id, path: '/repo/docs/a-story.md', quote: '', comment: 'all good?' })
+  await page.open()
+  await page.show(['1', '2'].map(id => ({ ...FINDING, id })))
+  await comment('c1')
+  await page.say({ type: 'skip', findingId: '1', isUndone: false })
+  expect(page.prompts.length).toBe(1)
+
+  page.session.entered = () => ({ drop: 'stopped' })
+  await comment('c2')
+  page.session.entered = text => ({ text })
+  await comment('c3')
+  await comment('c4')
+  expect(page.prompts.map(text => text.includes('I skipped these') && text.includes('Finding 1 '))).toEqual([false, true, true, false])
+
+  await page.run(page.prompts[2]!, 't1')
+  expect(page.sent.at(-1)).toMatchObject({ type: 'start', commentId: 'c3' })
+
+  await page.say({ type: 'skip', findingId: '1', isUndone: true })
+  await $.prompt.submit({ text: 'what is left?', wait: false, origin: { kind: 'composer' } })
+  expect(page.contexts.at(-1)).toContain('took back')
+
+  await page.say({ type: 'skip', findingId: '2', isUndone: false })
+  await $.session.end({ reason: 'clear', sessionId: 's2', resume: { id: 's2' } } as never)
+  await $.prompt.submit({ text: 'something else', wait: false, origin: { kind: 'composer' } })
+  expect(page.contexts.at(-1)).toBe('')
+})
+
+// The kit has no conversation to clear, so its load ends in a refusal, after the session.end a clear raises.
+test('clearing for a review leaves the page open, and a typed /clear closes it', async ($, on) => {
+  const page = await openPage($, on)
+  await page.open()
+  await page.show([FINDING])
+  await page.say({ type: 'review', id: 'r1', paths: ['/repo/docs/a-story.md'] })
+  expect(page.closed).toEqual([])
+  expect(page.shown()).toEqual(['1 open'])
+  expect(page.prompts).toEqual([])
+
+  await $.session.end({ reason: 'clear', sessionId: 's2', resume: { id: 's2' } } as never)
+  expect(page.closed.length).toBe(1)
+})
+
+test('the review does not start when the conversation cannot be cleared', async ($, on) => {
+  const page = await openPage($, on)
+  await page.open()
+  await page.show([FINDING])
+  page.session.load = () => ({ skip: 'a hook said no' })
+  await page.say({ type: 'review', id: 'r1', paths: ['/repo/docs/a-story.md'] })
+
+  expect(page.prompts).toEqual([])
+  expect(page.sent.find(event => event.type === 'review-failed')?.note).toContain('a hook said no')
+  expect(page.shown()).toEqual(['1 open'])
+})

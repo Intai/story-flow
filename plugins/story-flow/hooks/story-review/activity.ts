@@ -1,3 +1,5 @@
+import { SHOW_FINDINGS_TOOL } from './findings'
+
 type ToolCall = { tool: string } & Record<string, unknown>
 
 export const OPEN_STORY_TOOL = 'mcp__story-flow__open_story'
@@ -48,6 +50,8 @@ function describe(call: ToolCall): string {
       return 'Showing you a plan'
     case OPEN_STORY_TOOL:
       return 'Opening the story'
+    case SHOW_FINDINGS_TOOL:
+      return 'Showing the findings'
     default:
       return `Using ${(MCP_TOOL.exec(call.tool)?.[1] ?? call.tool).replaceAll('_', ' ')}`
   }

@@ -38,6 +38,19 @@ import {
 } from './story-pane/parse'
 import type { TaskResult } from './story-pane/parse'
 import { describeActivity, OPEN_STORY_TOOL } from './story-review/activity'
+import {
+  FINDINGS_SCHEMA,
+  formatAccept,
+  formatReviewPrompt,
+  formatSkips,
+  moveFinding,
+  parseFindings,
+  replaceFindings,
+  settleApplying,
+  SHOW_FINDINGS_TOOL,
+  skippedIds,
+} from './story-review/findings'
+import type { ReviewFinding } from './story-review/findings'
 import { formatPrompt, parseServerMessage, parseStoryArgument, takeLines } from './story-review/message'
 import type { ReviewComment, ReviewReady } from './story-review/message'
 import {
@@ -346,13 +359,22 @@ async function closeStoryTurn($: EngineInterface, e: SubagentTurn) {
 // ---- Story review: the story in the browser, its comments prompting this session ----
 
 type ReviewServer = Awaited<ReturnType<EngineInterface['process']['open']>>['token']
-type StoryReview = { server: ReviewServer; storyPath: string; ready?: ReviewReady; sent: Map<string, string> }
+// A prompt on its way to a turn, by the id of its message on the page.
+type SentPrompt = { text: string; findingId?: string }
+type StoryReview = { server: ReviewServer; storyPath: string; ready?: ReviewReady; sent: Map<string, SentPrompt> }
 
 const OPEN_STORY = 'open-story'
 
 // Held by the module, not in `$.state`: only the load that started a server can use it, and a
 // reload ends it.
 let review: StoryReview | undefined
+// The findings on the page, held apart from `review` so that they outlive a page that closed.
+let findings: ReviewFinding[] = []
+let findingsStory = ''
+// The ids of the findings Claude knows were skipped. A skip takes no turn, so the next prompt tells of it.
+let toldSkips: string[] = []
+// The button on the page clears the conversation, which must not close the page.
+let isClearing = false
 let isTurnRunning = false
 let turnStartedAt = 0
 let isWaiting = false
@@ -381,16 +403,101 @@ async function closeReview($: EngineInterface) {
   }
 }
 
-async function submitComment($: EngineInterface, opened: StoryReview, comment: ReviewComment) {
-  const text = formatPrompt(await $.session.root(), comment)
-  opened.sent.set(comment.id, text)
+async function showFindings($: EngineInterface, next: ReviewFinding[]) {
+  findings = next
+  await sendToReview($, { type: 'findings', findings })
+}
+
+// What the prompt about to enter tells Claude of the findings skipped since the last one. Counted as
+// told at once, so that a prompt sent meanwhile doesn't repeat it, until `takeBack`.
+function tellSkips(): { note?: string; takeBack: () => void } {
+  const before = toldSkips
+  const note = formatSkips(findings, before)
+  toldSkips = skippedIds(findings)
+
+  return { note, takeBack: () => (toldSkips = before) }
+}
+
+// Resolves whether the prompt was taken.
+async function submitFromPage($: EngineInterface, opened: StoryReview, id: string, prompt: SentPrompt): Promise<boolean> {
+  // In the text, as this plugin's own prompts pass its prompt.submit hook by and take no context.
+  const { note, takeBack } = tellSkips()
+  const text = note === undefined ? prompt.text : `${prompt.text}\n\n${note}`
+  opened.sent.set(id, { ...prompt, text })
 
   try {
-    // The words are the reader's own, so Claude reads them as it does a typed reply.
-    await $.prompt.submit({ text, asUser: true })
+    // The reader wrote it or pressed the button for it, so Claude reads it as it does a typed prompt.
+    const entered = await $.prompt.submit({ text, asUser: true })
+    if (entered.drop === undefined) return true
   } catch {
-    opened.sent.delete(comment.id)
-    $.ui.toast('✗ A comment from the browser was not sent')
+    // Told below, as a dropped prompt is.
+  }
+
+  takeBack()
+  opened.sent.delete(id)
+  await sendToReview($, { type: 'unsent', id })
+  return false
+}
+
+async function submitComment($: EngineInterface, opened: StoryReview, comment: ReviewComment) {
+  const text = formatPrompt(await $.session.root(), comment)
+
+  if (!(await submitFromPage($, opened, comment.id, { text }))) $.ui.toast('✗ A comment from the browser was not sent')
+}
+
+async function acceptFinding($: EngineInterface, opened: StoryReview, id: string, findingId: string) {
+  const finding = findings.find(one => one.id === findingId && one.state === 'open')
+
+  if (finding === undefined) return
+
+  await showFindings($, moveFinding(findings, findingId, 'open', 'queued'))
+
+  if (!(await submitFromPage($, opened, id, { text: formatAccept(finding), findingId }))) {
+    await showFindings($, moveFinding(findings, findingId, 'queued', 'open'))
+    $.ui.toast('✗ An accepted finding was not sent')
+  }
+}
+
+async function skipFinding($: EngineInterface, findingId: string, isUndone: boolean) {
+  const [from, to] = isUndone ? (['skipped', 'open'] as const) : (['open', 'skipped'] as const)
+
+  await showFindings($, moveFinding(findings, findingId, from, to))
+}
+
+// Empties the conversation as /clear does. Resolves why it could not, if so.
+async function clearConversation($: EngineInterface): Promise<string | undefined> {
+  isClearing = true
+
+  try {
+    return (await $.session.load({ messages: [] })).skip
+  } catch {
+    return 'Claude is busy, or a dialog is open in the terminal'
+  } finally {
+    isClearing = false
+  }
+}
+
+// Reviews in a new conversation, so that nothing said while drafting sways it.
+async function startReviewFromPage($: EngineInterface, opened: StoryReview, id: string, paths: string[]) {
+  const failure = await clearConversation($)
+
+  if (failure !== undefined) {
+    await sendToReview($, { type: 'review-failed', note: `The review did not start: ${failure}.` })
+    return
+  }
+
+  lastReply = ''
+  toldSkips = []
+  opened.sent.clear()
+  await sendToReview($, {
+    type: 'review-started',
+    id,
+    note: 'New conversation. Run /resume in the terminal to return to the last one.',
+  })
+  await showFindings($, [])
+
+  if (!(await submitFromPage($, opened, id, { text: formatReviewPrompt(await $.session.root(), paths) }))) {
+    await sendToReview($, { type: 'review-failed', note: 'The review did not start: its prompt was not sent.' })
   }
 }
 
@@ -420,6 +527,9 @@ async function readReview($: EngineInterface, opened: StoryReview, onReady: (fai
           onReady()
         }
         if (message?.type === 'comment') void submitComment($, opened, message.comment)
+        if (message?.type === 'accept') void acceptFinding($, opened, message.id, message.findingId)
+        if (message?.type === 'skip') void skipFinding($, message.findingId, message.isUndone)
+        if (message?.type === 'review') void startReviewFromPage($, opened, message.id, message.paths)
       }
     }
   } catch {
@@ -452,22 +562,31 @@ async function openStoryReview($: EngineInterface, args: string, reply: string):
   if (storyPath === undefined) return `No story at ${path}`
 
   // The same address again, so a tab already open on this story reconnects with its draft.
-  const previous = review?.storyPath === storyPath ? review.ready : undefined
+  const previous = review?.storyPath === storyPath ? review : undefined
   await closeReview($)
 
   try {
     const { token: server } = await $.process.open({
       argv: ['node', `${$.plugin.root}/hooks/story-review/server.mjs`, storyPath],
-      env: previous === undefined ? {} : { STORY_REVIEW_PORT: String(previous.port), STORY_REVIEW_TOKEN: previous.token },
+      env:
+        previous?.ready === undefined
+          ? {}
+          : { STORY_REVIEW_PORT: String(previous.ready.port), STORY_REVIEW_TOKEN: previous.ready.token },
     })
-    const opened: StoryReview = { server, storyPath, sent: new Map() }
+    const opened: StoryReview = { server, storyPath, sent: previous?.sent ?? new Map() }
     review = opened
 
     const failure = await new Promise<string | undefined>(resolve => void readReview($, opened, resolve))
 
     if (opened.ready === undefined) return `The story page did not start: ${failure}`
 
+    if (findingsStory !== storyPath) {
+      findings = []
+      toldSkips = []
+    }
+    findingsStory = storyPath
     await sendToReview($, { type: 'reply', text: reply })
+    if (findings.length > 0) await showFindings($, findings)
     if (isTurnRunning) {
       await sendToReview($, { type: 'start', since: turnStartedAt })
       await showActivity($)
@@ -478,6 +597,18 @@ async function openStoryReview($: EngineInterface, args: string, reply: string):
   } catch {
     return 'The story page did not start: it needs Node.js on the PATH.'
   }
+}
+
+async function showNewFindings($: EngineInterface, value: unknown): Promise<string> {
+  if (review === undefined) return 'No story page is open. Discuss the findings here instead, one per message.'
+
+  const incoming = parseFindings(value)
+
+  if (typeof incoming === 'string') return `The findings were not shown. ${incoming}`
+
+  await showFindings($, replaceFindings(findings, incoming))
+
+  return `Showing ${incoming.length} ${incoming.length === 1 ? 'finding' : 'findings'} in the browser. End the turn: each one accepted or replied to arrives as a prompt.`
 }
 
 async function showActivity($: EngineInterface) {
@@ -515,9 +646,10 @@ async function showTurnStart($: EngineInterface, e: { text: string; agentId?: st
   turnStartedAt = Date.now()
   activities = []
 
-  const comment = [...(review?.sent ?? [])].find(([, text]) => text === e.text)
-  if (comment !== undefined) review?.sent.delete(comment[0])
-  await sendToReview($, { type: 'start', commentId: comment?.[0], text: e.text, since: turnStartedAt })
+  const [id, prompt] = [...(review?.sent ?? [])].find(([, sent]) => sent.text === e.text) ?? []
+  if (id !== undefined) review?.sent.delete(id)
+  await sendToReview($, { type: 'start', commentId: id, text: e.text, since: turnStartedAt })
+  if (prompt?.findingId !== undefined) await showFindings($, moveFinding(findings, prompt.findingId, 'queued', 'applying'))
 }
 
 async function showTurnEnd($: EngineInterface, e: SubagentTurn & { reason: string }) {
@@ -532,6 +664,7 @@ async function showTurnEnd($: EngineInterface, e: SubagentTurn & { reason: strin
   const ending = e.reason === 'aborted' ? 'Interrupted in the terminal.' : 'The turn ended without a reply. See the terminal.'
   const note = isAnswered ? undefined : ending
   await sendToReview($, { type: 'reply', text: e.answer, note })
+  if (findings.some(one => one.state === 'applying')) await showFindings($, settleApplying(findings, isAnswered))
 }
 
 // ---- Registration: one hook per event, each feature observing in turn ----
@@ -569,6 +702,15 @@ export const register: Register = on => {
         searchHint: 'open a story markdown in the browser',
         title: 'Open story',
       }).catch(error => $.ui.log(`open_story is not available: ${error}`, { to: 'debug' }))
+
+      await $.tool.register({
+        name: 'show_findings',
+        description:
+          'Shows the findings of a story review as cards on the story page open in the browser, for the developer to accept, skip or reply to. Use it only when asked for cards.',
+        inputSchema: FINDINGS_SCHEMA,
+        searchHint: 'show story review findings as cards in the browser',
+        title: 'Show findings',
+      }).catch(error => $.ui.log(`show_findings is not available: ${error}`, { to: 'debug' }))
     }
 
     return next(e)
@@ -576,7 +718,11 @@ export const register: Register = on => {
 
   // A /clear starts a new conversation, so the runs of the old one are over.
   on('session.end', async ($, e, next) => {
-    await closeReview($)
+    if (!isClearing) {
+      await closeReview($)
+      findings = []
+      toldSkips = []
+    }
     lastReply = ''
 
     if (e.reason === 'clear') {
@@ -601,7 +747,13 @@ export const register: Register = on => {
     await startScenarioRunFromPrompt($, e.text)
     await startStoryFromPrompt($, e.text)
 
-    return next(e)
+    const { note, takeBack } = tellSkips()
+    if (note === undefined) return next(e)
+
+    const entered = await next({ ...e, context: [...(e.context ?? []), note] })
+    if (entered.drop !== undefined) takeBack()
+
+    return entered
   })
 
   // A slash command never passes through prompt.submit: its arguments reach the model in the
@@ -647,6 +799,15 @@ export const register: Register = on => {
 
     // Claude's closing message is still to come, and an earlier reply is not about this story.
     const text = await openStoryReview($, String((e as { path?: unknown }).path ?? ''), '')
+
+    return { result: text, text }
+  })
+
+  // Answered here for the same reason: it changes nothing but the page.
+  on('tool.call', { tool: SHOW_FINDINGS_TOOL }, async ($, e) => {
+    if (e.agentId !== undefined) return { deny: 'Only the main session can show findings. Return them in your report.' }
+
+    const text = await showNewFindings($, (e as { findings?: unknown }).findings)
 
     return { result: text, text }
   })

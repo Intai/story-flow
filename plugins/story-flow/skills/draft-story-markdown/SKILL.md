@@ -119,6 +119,8 @@ Create a story markdown with the following structure:
 ```markdown
 [User story summary from the story tracker or feature description]
 
+Tickets: [PROJ-1, PROJ-2]
+
 ## Requirements
 
 - [Requirement 1 from acceptance criteria or feature description]
@@ -142,7 +144,7 @@ Create a story markdown with the following structure:
 - Use qa-tester subagent to verify the implementation meets the acceptance criteria by executing all BDD scenarios @path/to/feature.feature via the /execute-scenario command. If any scenario fails, fix the implementation with the appropriate developer subagent and re-run until every scenario passes.
 ```
 
-With more than one ticket, write one summary covering them all, followed by a `Tickets: PROJ-1, PROJ-2` line.
+The `Tickets:` line names every ticket the story is drafted from, one or several, so that a later review knows what to compare it against. Leave it out for a feature description. With more than one ticket, write one summary covering them all.
 
 **Task guidelines:**
 - Each task should have:
@@ -193,7 +195,7 @@ When the story has Figma links:
 - `Use qa-tester subagent to`: BDD scenarios, test planning, feature files, executing/verifying scenarios against acceptance criteria and coordinating fixes on failure
 
 **Split stories:**
-- Draft each slice as its own story markdown with the structure above. Each slice has its own plan and verify QA tasks, against its own `.feature` file or extending an earlier slice's `.feature` file when it reaches the same state.
+- Draft each slice as its own story markdown with the structure above, including the `Tickets:` line. Each slice has its own plan and verify QA tasks, against its own `.feature` file or extending an earlier slice's `.feature` file when it reaches the same state.
 - A later slice opens, under its summary, with one line naming what an earlier slice already builds, so its tasks don't rebuild it.
 - Do not add ordering annotations between stories.
 
@@ -231,7 +233,7 @@ If a requirement cannot be mapped to specific files:
    - The path of each file saved, first
    - How many `[Discuss: …]` and `[Risk: …]` markers it has, to resolve before implementing
    - Requirements merged across tickets, and setup problems such as a failed Figma fetch or a related repository that isn't available locally. Anything else that needs a decision belongs in the story as a marker
-   - The next step: settle the markers in the browser, where `/open-story` opens the story again, then `/story-flow:review-story` with the first slice when split, which reviews every slice together, followed by `/story-flow:analyze-tasks` for each file once the review is done
+   - The next step: review the story, every slice together when split, either with the **Review story** button on the page, which `/open-story` opens again, or with `/story-flow:review-story` and the first slice, followed by `/story-flow:analyze-tasks` for each file once the review is done
 
 ## Example Output
 

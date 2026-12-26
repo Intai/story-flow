@@ -21,8 +21,21 @@ describe('parseServerMessage', () => {
     expect(parseServerMessage(JSON.stringify({ type: 'comment', ...COMMENT }))).toEqual({ type: 'comment', comment: COMMENT })
   })
 
+  test('reads a review, an accepted and a skipped finding, and a reply to one', () => {
+    for (const message of [
+      { type: 'review', id: 'r1', paths: ['/repo/a.md'] },
+      { type: 'accept', id: 'm1', findingId: '2' },
+      { type: 'skip', findingId: '2', isUndone: false },
+      { type: 'skip', findingId: '2', isUndone: true },
+    ]) {
+      expect(parseServerMessage(JSON.stringify(message))).toEqual(message as never)
+    }
+    const reply = { ...COMMENT, findingId: '2' }
+    expect(parseServerMessage(JSON.stringify({ type: 'comment', ...reply }))).toEqual({ type: 'comment', comment: reply })
+  })
+
   test('passes over anything else', () => {
-    for (const line of ['not json', 'null', '[]', '{"type":"comment"}', '{"type":"ready"}', '{"type":"other"}']) {
+    for (const line of ['{"type":"review","id":"r","paths":[1]}', '{"type":"accept","id":"m"}', '{"type":"skip"}', 'not json', 'null', '[]', '{"type":"comment"}', '{"type":"ready"}', '{"type":"other"}']) {
       expect(parseServerMessage(line)).toBe(undefined)
     }
   })
@@ -41,6 +54,11 @@ describe('formatPrompt', () => {
 
   test('sends a reply without a quote as typed', () => {
     expect(formatPrompt('/repo', { ...COMMENT, quote: '', comment: ' yes, apply it ' })).toBe('yes, apply it')
+  })
+
+  test('names the finding a reply is about', () => {
+    const reply = { ...COMMENT, line: undefined, quote: 'Duplicates a validator.', comment: 'which one?', findingId: '2' }
+    expect(formatPrompt('/repo', reply)).toBe('On finding 2 in docs/profile-story.md\n> Duplicates a validator.\n\nwhich one?')
   })
 
   test('leaves the line out when it is unknown', () => {

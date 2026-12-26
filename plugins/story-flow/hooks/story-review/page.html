@@ -85,7 +85,7 @@
   .tag-discuss { color: var(--discuss); }
 
   /* Set here, not as the page's scroll padding, which would scroll it when a button in the top row takes focus. */
-  .column :is(a, button, summary, [data-line]) { scroll-margin-top: calc(var(--top) + 8px); }
+  .column :is(a, button, summary, .summary, .finding, [data-line]) { scroll-margin-top: calc(var(--top) + 8px); }
   .prose { overflow-wrap: break-word; }
   .prose h1, .prose h2, .prose h3, .prose h4 { line-height: 1.25; margin: 1.8em 0 0.6em; text-wrap: balance; }
   .prose > :first-child { margin-top: 0; }
@@ -116,22 +116,64 @@
   .prose ol:has(> .task), .prose ul:has(> .task) { padding-left: 0; }
   .prose li.task::before { content: attr(data-task); position: absolute; left: 0; top: 14px; width: 40px; text-align: right; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
   .prose li.task > ul, .prose li.task > ol { margin-top: 8px; font-size: 15px; }
+  /* What ends a task leaves the space below it to the box. The Reply of a callout, out of the flow, ends nothing. */
+  .prose li.task :is(ul, ol, li, p):nth-last-child(1 of :not(.reply)):not(.finding *) { margin-bottom: 0; }
   .lead { color: var(--muted); }
   .agent { padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); font-size: 0.87em; font-weight: 600; white-space: nowrap; }
 
-  .prose .callout { position: relative; padding: 10px 44px 10px 38px; border-radius: 6px; }
+  /* Its words start as far in as the title of a finding, 36px. */
+  .prose .callout { position: relative; padding: 10px 44px 10px 36px; border-radius: 6px; }
   .prose li.callout { list-style: none; margin-left: -1.5em; }
   .prose li.task.callout { margin-left: 0; padding-left: 52px; }
   .prose .callout-risk { background: var(--risk-fill); box-shadow: inset 0 0 0 1px var(--risk); }
   .prose .callout-discuss { background: var(--discuss-fill); box-shadow: inset 0 0 0 1px var(--discuss); }
-  .prose .callout:not(.task)::before { position: absolute; left: 14px; top: 10px; font-weight: 700; }
+  /* The icons differ in width, so each is centred in a slot of the same one. */
+  .prose .callout:not(.task)::before { position: absolute; left: 14px; top: 10px; width: 16px; text-align: center; font-weight: 700; }
   .prose .callout-risk:not(.task)::before { content: "⚠"; color: var(--risk); }
   .prose .callout-discuss:not(.task)::before { content: "?"; color: var(--discuss); }
-  .reply { position: absolute; right: 8px; top: 8px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 4px; background: var(--page); font-size: 13px; }
-  .prose .callout:has(> .reply) { padding-right: 72px; }
+  /* Every button in a callout or a finding is 8px inside the border, which is 1px. */
+  .reply { position: absolute; right: 9px; top: 9px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 4px; background: var(--page); font-size: 13px; }
+  .prose .callout:has(> .reply:not([hidden])) { padding-right: 72px; }
   .reply::before { content: "Reply"; }
   .callout-risk > .reply { color: var(--risk); }
   .callout-discuss > .reply { color: var(--discuss); }
+  .finding { margin: 0.6em 0 1em; padding: 12px 16px 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--page); font-size: 15px; line-height: 1.5; }
+  .finding:focus { outline: none; }
+  .finding:focus-visible { outline: 2px solid var(--accent); }
+  #findings:not(:empty) { margin-bottom: 32px; }
+  /* A card among list items is one itself, without a bullet or a number of the list's. */
+  .prose .finding-item { list-style: none; counter-increment: list-item 0; }
+  .prose .finding-item > .finding { margin: 0; }
+  .prose .task > .finding:nth-last-child(1 of :not(.reply)) { margin-bottom: 0; }
+  /* As far out as the callout it answers. */
+  .prose .finding-item.under-callout { margin-left: -1.5em; }
+  .prose :is(ul, ol):has(> .task) > .finding-item { margin: 0 0 12px; }
+  /* A row, so a title that wraps stays clear of the flag. */
+  .finding .title { display: flex; align-items: baseline; margin: 0 0 6px; font-weight: 600; }
+  /* The font draws the flag smaller than the other icons. Scaled, as a larger font size would make its line taller. */
+  .outline .tag-finding { transform: scale(1.25); }
+  .summary .tag-finding::before, .finding .title::before { content: "⚑"; display: inline-block; margin-right: 8px; color: var(--accent); transform: scale(1.25); transform-origin: left; }
+  /* With the card's border and padding, 36px. */
+  .finding .title::before { flex: none; width: 19px; margin-right: 0; }
+  .finding .prose > :last-child { margin-bottom: 0; }
+  /* The same bullet however deep in the story's lists the card sits. */
+  .finding .prose > ul { list-style-type: disc; }
+  /* The heading looks like the title and is as close to its text. */
+  .finding .proposal { margin-top: 14px; }
+  .finding .proposal h4 { margin: 0 0 6px; font-size: inherit; font-weight: 600; line-height: inherit; }
+  .finding .answers { display: flex; justify-content: flex-end; align-items: center; gap: 8px; min-height: 27px; margin: 10px -8px 0 0; }
+  .finding .answers .state-text { display: flex; align-items: center; gap: 10px; color: var(--accent); font-size: 14px; font-weight: 600; }
+  .finding .problem { text-align: right; }
+  .finding.is-skipped { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-color: var(--line); color: var(--muted); }
+  .finding.is-skipped p { flex: 1; min-width: 0; margin: 0; }
+  .secondary { padding: 5px 15px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font-size: 15px; font-weight: 600; }
+  .secondary:hover:enabled { border-color: var(--muted); }
+  .secondary:disabled { opacity: 0.5; cursor: default; }
+  /* As small as the Reply of a callout. Accept stays filled, as it alone changes the story. */
+  .finding :is(.primary, .secondary) { padding: 2px 8px; border: 1px solid var(--accent); border-radius: 4px; font-size: 13px; font-weight: 400; line-height: 1.6; }
+  .finding .secondary, .finding .secondary:hover:enabled { border-color: currentColor; background: var(--page); color: var(--accent); }
+  .finding.is-skipped .secondary:enabled { color: var(--muted); }
+  .tag-finding { color: var(--accent); }
   .arrived:not(h1, h2, h3), .arrived:is(h1, h2, h3)::before { animation: arrived 1.6s ease-out; }
   /* A heading has no padding, so its colour lies on a layer behind it that reaches past the text. */
   .arrived:is(h1, h2, h3) { position: relative; isolation: isolate; }
@@ -170,12 +212,13 @@
   .quoted { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--accent); color: var(--muted); font-size: 14px; line-height: 1.45; white-space: pre-wrap; max-height: 8.7em; overflow: auto; }
 
   .progress { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--accent); font-size: 14px; font-weight: 600; }
-  .progress .dots { flex: none; display: flex; gap: 4px; }
-  .progress .dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: bounce 1.2s ease-in-out infinite; }
-  .progress .dots i:nth-child(2) { animation-delay: 0.15s; }
-  .progress .dots i:nth-child(3) { animation-delay: 0.3s; }
+  .dots { flex: none; display: flex; gap: 4px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: bounce 1.2s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: 0.15s; }
+  .dots i:nth-child(3) { animation-delay: 0.3s; }
   .progress.is-waiting { padding: 8px 12px; border-radius: 6px; background: var(--discuss-fill); box-shadow: inset 0 0 0 1px var(--discuss); color: var(--discuss); }
-  .progress.is-waiting .dots i { animation: none; }
+  /* Still while Claude waits for an answer, or can't be heard. */
+  .is-paused .dots i { animation: none; }
   #activity { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #elapsed { flex: none; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
   @keyframes bounce { 0%, 60%, 100% { transform: none; opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
@@ -188,7 +231,8 @@
   .chip button:hover { background: var(--code); }
   .composer label { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; }
   textarea { width: 100%; min-height: 84px; max-height: 40vh; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--text); font: inherit; font-size: 15px; resize: vertical; field-sizing: content; }
-  .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  #keys { flex: 1; }
   .primary { padding: 6px 16px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; }
   .primary:disabled { opacity: 0.5; cursor: default; }
   .problem { margin: 8px 0 0; color: var(--risk); font-size: 14px; }
@@ -224,7 +268,7 @@
     .prose li.task::before { width: 28px; }
     .prose li.task.callout { padding-left: 40px; }
   }
-  @media (prefers-reduced-motion: reduce) { .sidebar.sidebar, .arrived.arrived, .arrived.arrived::before, .status .dot.dot, .progress .dots i.dot-part:nth-child(n) { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .sidebar.sidebar, .arrived.arrived, .arrived.arrived::before, .status .dot.dot, .dots i.dot-part:nth-child(n) { animation: none; } }
 </style>
 <script nonce="{{nonce}}">
 // Runs before the page is first drawn, so the reader's choice does not flash the other mode.
@@ -251,6 +295,7 @@ if (chosenTheme) document.documentElement.style.colorScheme = chosenTheme
   <main>
     <div class="column">
       <details class="summary" id="summary" open hidden><summary></summary><ul></ul></details>
+      <div id="findings"></div>
       <article class="prose" id="story"></article>
       <p class="problem" id="story-problem" role="alert" hidden></p>
     </div>
@@ -272,7 +317,7 @@ if (chosenTheme) document.documentElement.style.colorScheme = chosenTheme
       </div>
       <label for="comment" id="label">Reply to Claude</label>
       <textarea id="comment"></textarea>
-      <div class="actions"><span id="keys"></span><button class="primary" id="send" disabled>Send</button></div>
+      <div class="actions"><span id="keys"></span><button type="button" class="secondary" id="review" title="Starts a new conversation" aria-description="Starts a new conversation" disabled>Review story</button><button class="primary" id="send" disabled>Send</button></div>
       <p class="problem" id="problem" role="alert" hidden></p>
     </form>
   </aside>
@@ -298,6 +343,13 @@ let isSidebarOver = false
 // The messages that arrived while the panel was hidden.
 let unread = saved.unread ?? []
 let isSending = false
+// The slices of the story, and every finding of its review.
+let names = []
+let findings = []
+// Why an answer to a finding was not sent, by the finding's id.
+let refusals = {}
+// The line each finding was last placed at, for one whose text Claude is changing.
+const lastLines = {}
 
 const save = () => sessionStorage.setItem(STORE, JSON.stringify({ name, draft, scrollMark, messagesTop, isCollapsed, isSidebarShown, unread }))
 
@@ -320,6 +372,14 @@ async function call(path, options = {}) {
 const compact = text => text.replace(/\s+/g, '')
 const blocks = () => [...story.querySelectorAll('[data-line]')]
 
+// Without the cards placed inside a block, which are not the story's text.
+function storyText(block) {
+  if (!block.querySelector('.finding')) return block.textContent
+  const copy = block.cloneNode(true)
+  copy.querySelectorAll('.finding').forEach(card => card.remove())
+  return copy.textContent
+}
+
 // The blocks at the top of the window, by their text: an edit above them moves lines and pixels alike.
 function markScroll() {
   const all = blocks()
@@ -329,14 +389,14 @@ function markScroll() {
   return first === -1
     ? undefined
     : all.slice(first, first + 12).map((block, index) => ({
-        text: compact(block.textContent).slice(0, 160),
+        text: compact(storyText(block)).slice(0, 160),
         index: first + index,
         top: block.getBoundingClientRect().top,
       }))
 }
 
 function restoreScroll(mark) {
-  const all = blocks().map(block => ({ block, text: compact(block.textContent).slice(0, 160) }))
+  const all = blocks().map(block => ({ block, text: compact(storyText(block)).slice(0, 160) }))
 
   for (const { text, index, top } of mark ?? []) {
     const [nearest] = all
@@ -361,6 +421,7 @@ function findQuote(quote, line) {
 
   while (walker.nextNode()) {
     const { data } = walker.currentNode
+    if (walker.currentNode.parentElement.closest('.finding')) continue
     for (let offset = 0; offset < data.length; offset += 1) {
       if (/\s/.test(data[offset])) continue
       text += data[offset]
@@ -527,7 +588,10 @@ drawTheme()
 // ---- The story ----
 
 function jumpTo(target) {
-  target.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const isSummary = target === byId('summary')
+  if (isSummary) target.open = true
+  // The summary can be taller than the window, and is read from its start.
+  target.scrollIntoView({ block: isSummary ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   target.classList.remove('arrived')
   void target.offsetWidth
   target.classList.add('arrived')
@@ -535,7 +599,7 @@ function jumpTo(target) {
 
 function jumpLink(className, text, target) {
   const link = element('a', className, text)
-  link.href = `#L${target.dataset.line}`
+  link.href = `#${target.id || `L${target.dataset.line}`}`
   link.addEventListener('click', event => {
     event.preventDefault()
     jumpTo(target)
@@ -546,7 +610,7 @@ function jumpLink(className, text, target) {
 // A block's own words, without the lists nested in it.
 function ownText(block) {
   const copy = block.cloneNode(true)
-  copy.querySelectorAll('ul, ol, .reply').forEach(nested => nested.remove())
+  copy.querySelectorAll('ul, ol, .reply, .finding').forEach(nested => nested.remove())
   return copy.textContent.trim().replace(/\s+/g, ' ')
 }
 
@@ -566,51 +630,92 @@ function outlineText(target) {
   return `${target.dataset.task} ${text}`
 }
 
-// The headings, the tasks, and each discussion point or risk that is not on a task: a task shows its own as icons.
-function drawOutline() {
-  const targets = story.querySelectorAll(`${HEADINGS}, li.task, [data-marker]:not(li.task *)`)
-  const entries = [...targets].map(target => {
-    const isHeading = target.matches(HEADINGS)
-    const isTask = target.matches('.task')
-    const has = marker => !isHeading && (target.matches(`.callout-${marker}`) || (isTask && target.querySelector(`.callout-${marker}`)))
-    const text = outlineText(target)
-    const link = jumpLink(isHeading ? `level-${target.tagName[1]}` : 'item-link', undefined, target)
-    const flags = [has('discuss') && ['discuss', '?'], has('risk') && ['risk', '⚠']].filter(Boolean).map(([marker, icon]) => {
+const isBefore = (one, other) => Boolean(one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+function outlineLink(target, className, text, flags) {
+  const link = jumpLink(className, undefined, target)
+  const kinds = flags.map(([, , kind]) => kind).join(' and ')
+
+  link.title = text + (kinds === '' ? '' : ` (${target.matches('.task') ? 'has ' : ''}${kinds})`)
+  link.setAttribute('aria-label', link.title)
+  link.append(
+    element('span', 'label', text),
+    ...flags.map(([marker, icon]) => {
       const flag = element('span', `flag tag-${marker}`, icon)
       flag.setAttribute('aria-hidden', 'true')
       return flag
-    })
-    const kinds = [has('risk') && 'a risk', has('discuss') && 'a point to discuss'].filter(Boolean).join(' and ')
-    link.title = text + (kinds === '' ? '' : ` (${isTask ? 'has ' : ''}${kinds})`)
-    link.setAttribute('aria-label', link.title)
-    link.append(element('span', 'label', text), ...flags)
-    return link
-  })
-
-  byId('outline').replaceChildren(...entries)
+    }),
+  )
+  return link
 }
 
-function drawCallouts() {
+const FINDING_FLAG = ['finding', '⚑', 'a finding']
+
+// The headings, the tasks, and each finding, discussion point or risk that is not on a task: a task shows its own as icons.
+function drawOutline(listed) {
+  const targets = [...story.querySelectorAll(`${HEADINGS}, li.task, [data-marker]:not(li.task *)`)]
+  const taskOf = ({ block }) => block?.closest('li.task')
+  const loose = listed.filter(one => !taskOf(one))
+  const linkFinding = ({ finding, card }) => outlineLink(card, 'item-link', finding.title, [FINDING_FLAG])
+  const entries = targets.flatMap((target, index) => {
+    const isHeading = target.matches(HEADINGS)
+    const isTask = target.matches('.task')
+    const has = marker => !isHeading && (target.matches(`.callout-${marker}`) || (isTask && target.querySelector(`.callout-${marker}`)))
+    const flags = [
+      isTask && listed.some(one => taskOf(one) === target) && FINDING_FLAG,
+      has('discuss') && ['discuss', '?', 'a point to discuss'],
+      has('risk') && ['risk', '⚠', 'a risk'],
+    ].filter(Boolean)
+    const next = targets[index + 1]
+    // Those between this entry and the next. One on the entry's own block follows it.
+    const following = loose.filter(
+      ({ block }) => block && (block === target || isBefore(target, block)) && (!next || (block !== next && isBefore(block, next))),
+    )
+
+    return [
+      outlineLink(target, isHeading ? `level-${target.tagName[1]}` : 'item-link', outlineText(target), flags),
+      ...following.map(linkFinding),
+    ]
+  })
+  const leading = loose.filter(({ block }) => !block || targets.length === 0 || (block !== targets[0] && isBefore(block, targets[0])))
+
+  // Leads the findings about what the story leaves out, whose cards are right under the summary.
+  const summary = byId('summary').hidden ? [] : [outlineLink(byId('summary'), 'level-2', 'Open points', [])]
+
+  byId('outline').replaceChildren(...summary, ...leading.map(linkFinding), ...entries)
+}
+
+function drawSummary(listed) {
   const callouts = [...story.querySelectorAll('[data-marker]')]
   const count = marker => callouts.filter(callout => callout.dataset.marker === marker).length
   const risks = count('risk')
-  const parts = [count('discuss') > 0 && `${count('discuss')} to discuss`, risks > 0 && `${risks} ${risks === 1 ? 'risk' : 'risks'}`]
+  const parts = [
+    listed.length > 0 && `${listed.length} ${listed.length === 1 ? 'finding' : 'findings'}`,
+    count('discuss') > 0 && `${count('discuss')} to discuss`,
+    risks > 0 && `${risks} ${risks === 1 ? 'risk' : 'risks'}`,
+  ]
   const [title, list] = byId('summary').children
+  const entry = (target, marker, label, text) => {
+    const link = jumpLink('', '', target)
+    const item = element('li')
+    link.append(element('span', `tag tag-${marker}`, label), text)
+    item.append(link)
+    return item
+  }
 
   title.textContent = parts.filter(Boolean).join(', ')
   list.replaceChildren(
+    ...listed.toSorted(byPriority).map(({ finding, card }) => entry(card, 'finding', priorityOf(finding) ?? 'Finding', finding.title)),
     ...callouts.map(callout => {
       const { marker } = callout.dataset
-      const link = jumpLink('', '', callout)
-      const item = element('li')
-      link.append(element('span', `tag tag-${marker}`, marker === 'risk' ? '⚠ Risk' : '? Discuss'), calloutText(callout))
-      item.append(link)
-      return item
+      return entry(callout, marker, marker === 'risk' ? '⚠ Risk' : '? Discuss', calloutText(callout))
     }),
   )
-  byId('summary').hidden = callouts.length === 0
+  byId('summary').hidden = callouts.length + listed.length === 0
+}
 
-  for (const callout of callouts) {
+function drawReplies() {
+  for (const callout of story.querySelectorAll('[data-marker]')) {
     const reply = element('button', 'reply')
     reply.type = 'button'
     reply.setAttribute('aria-label', `Reply to this ${callout.dataset.marker === 'risk' ? 'risk' : 'discussion point'}`)
@@ -621,7 +726,191 @@ function drawCallouts() {
   }
 }
 
-function drawSlices(names) {
+// ---- The findings of a review ----
+
+const isAnswered = finding => finding.state === 'queued' || finding.state === 'applying'
+
+// The block a card goes under: the whole item, quotation or table the text is in.
+function outerBlock(node) {
+  const from = node.nodeType === Node.TEXT_NODE ? node.parentElement : node
+  return from.closest('li') ?? from.closest('blockquote, .table') ?? from.closest('[data-line]')
+}
+
+function findBlock(finding) {
+  if (finding.quote) {
+    // As the story shows it, or else without the markdown of a quote that ends inside some.
+    const rendered = element('div')
+    rendered.innerHTML = finding.quote.html
+    const quotes = [rendered.textContent, finding.quote.text.replace(/[*`]/g, '')]
+    const range = quotes.map(quote => findQuote(quote, lastLines[finding.id])).find(Boolean)
+    if (range) return outerBlock(range.endContainer)
+  }
+
+  // Its text changes while it is applied, and the card stays where it was until that is done.
+  const line = isAnswered(finding) ? lastLines[finding.id] : undefined
+  const near = line === undefined ? undefined : blocks().filter(block => Number(block.dataset.line) <= line).at(-1)
+  return near && outerBlock(near)
+}
+
+async function answerFinding(finding, path, body = {}) {
+  try {
+    await call(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ findingId: finding.id, ...body }),
+    })
+    delete refusals[finding.id]
+  } catch (error) {
+    refusals[finding.id] = `Not sent. ${error instanceof TypeError ? 'Run /open-story again in Claude, then try again.' : error.message}`
+    drawFindings()
+  }
+}
+
+function answerButton(className, text, finding, answer) {
+  const button = element('button', className, text)
+  button.type = 'button'
+  button.setAttribute('aria-label', `${text}: ${finding.title}`)
+  button.addEventListener('click', answer)
+  return button
+}
+
+const PRIORITIES = { high: 'High', medium: 'Medium', low: 'Low' }
+// A server older than the priorities sends none.
+const priorityOf = finding => PRIORITIES[finding.priority]
+const byPriority = (one, other) => rankOf(one.finding) - rankOf(other.finding)
+const rankOf = finding => Object.keys(PRIORITIES).indexOf(finding.priority)
+
+function makeCard(finding) {
+  const card = element('section', 'finding')
+  card.id = `finding-${finding.id}`
+  card.dataset.finding = finding.id
+  card.tabIndex = -1
+  card.setAttribute('aria-label', `${priorityOf(finding) ? `${priorityOf(finding)} priority finding` : 'Finding'}: ${finding.title}`)
+
+  if (finding.state === 'skipped') {
+    card.classList.add('is-skipped')
+    card.append(
+      element('p', '', `Skipped: ${finding.title}`),
+      answerButton('secondary', 'Undo', finding, () => answerFinding(finding, '/skip', { isUndone: true })),
+    )
+  } else {
+    const detail = element('div', 'prose')
+    const proposal = element('div', 'proposal')
+    const proposed = element('div', 'prose')
+    const answers = element('div', 'answers')
+    // Safe as the story is: the server escapes any HTML in them.
+    detail.innerHTML = finding.detail
+    proposed.innerHTML = finding.proposal
+    proposal.append(element('h4', '', 'Proposal'), proposed)
+    if (isAnswered(finding)) {
+      const state = element('span', 'state-text')
+      if (finding.state === 'applying') state.append(byId('progress').querySelector('.dots').cloneNode(true))
+      state.append(finding.state === 'queued' ? 'Queued' : 'Applying')
+      answers.append(state)
+    } else {
+      answers.append(
+        answerButton('secondary', 'Reply', finding, () => setQuote({ quote: finding.title, findingId: finding.id, name: fileOf(finding) })),
+        answerButton('secondary', 'Skip', finding, () => answerFinding(finding, '/skip')),
+        answerButton('primary', 'Accept', finding, () => answerFinding(finding, '/accept')),
+      )
+    }
+    // One child, as the title is a row: the words after the priority wrap back under it.
+    const words = element('span')
+    const title = element('p', 'title')
+    if (priorityOf(finding)) words.append(element('span', 'tag tag-finding', priorityOf(finding)))
+    words.append(finding.title)
+    title.append(words)
+    card.append(title, detail, proposal, answers)
+  }
+
+  if (refusals[finding.id]) {
+    const problem = element('p', 'problem', refusals[finding.id])
+    problem.setAttribute('role', 'alert')
+    card.append(problem)
+  }
+  return card
+}
+
+// One about a file that is not a slice of this story still shows, on the slice in front.
+const fileOf = finding => (names.includes(finding.file) ? finding.file : name)
+
+// Puts the focus back on the card that had it, or on the next one when that is gone.
+function restoreFocus(focused, order) {
+  if (focused === undefined) return
+  const cardOf = id => document.getElementById(`finding-${id}`)
+  const later = order.slice(order.indexOf(focused.id) + 1)
+  const card = cardOf(focused.id) ?? [...later, ...order].map(cardOf).find(Boolean)
+  const button = card && [...card.querySelectorAll('button')].find(one => one.textContent === focused.button)
+  ;(button ?? card)?.focus({ preventScroll: true })
+}
+
+// Draws what stands on the story's text: the cards, the summary and the outline.
+function drawFindings() {
+  const cards = () => [...document.querySelectorAll('.finding')]
+  const active = document.activeElement?.closest('.finding')
+  const focused = active ? { id: active.dataset.finding, button: document.activeElement.textContent } : undefined
+  const order = cards().map(card => card.dataset.finding)
+
+  document.querySelectorAll('.finding-item, .finding').forEach(old => old.remove())
+  const placed = findings
+    .filter(finding => fileOf(finding) === name)
+    .map(finding => ({ finding, card: makeCard(finding), block: findBlock(finding) }))
+  const answersMarker = ({ finding, block }) => finding.isMarker === true && block?.dataset.marker !== undefined
+  const listed = placed.filter(one => one.finding.state !== 'skipped' && !answersMarker(one))
+
+  story.querySelectorAll('.reply').forEach(reply => (reply.hidden = false))
+  drawSummary(listed)
+  drawOutline(listed)
+
+  const lastUnder = new Map()
+  for (const one of placed) {
+    const { finding, card, block } = one
+    if (!block) {
+      byId('findings').append(card)
+      continue
+    }
+    if (block.dataset.line) lastLines[finding.id] = Number(block.dataset.line)
+    // Under the item's own words, ahead of any list nested in it. A task has a box, which holds its cards.
+    const nested = block.matches('li') ? block.querySelector(':scope > :is(ul, ol)') : null
+    const isItem = block.matches('li:not(.task)') && nested === null
+    const slot = isItem ? element('li', 'finding-item') : card
+    if (isItem) slot.append(card)
+    slot.classList.toggle('under-callout', block.matches('.callout:not(.task)'))
+    if (lastUnder.has(block)) lastUnder.get(block).after(slot)
+    else if (nested) nested.before(slot)
+    else if (block.matches('.task')) block.append(slot)
+    else block.after(slot)
+    lastUnder.set(block, slot)
+    const reply = block.querySelector(':scope > .reply')
+    if (reply && finding.state !== 'skipped' && answersMarker(one)) reply.hidden = true
+  }
+
+  restoreFocus(focused, order)
+  drawReview()
+}
+
+function drawReview() {
+  const isBusy = status.isWorking || status.isStarting || byId('messages').querySelector('.is-queued') !== null
+
+  byId('review').textContent = names.length > 1 ? 'Review all slices' : 'Review story'
+  byId('review').hidden = findings.some(finding => finding.state !== 'skipped')
+  byId('review').disabled = !isConnected || isBusy
+}
+
+byId('review').addEventListener('click', async () => {
+  byId('review').disabled = true
+
+  try {
+    await call('/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    byId('problem').hidden = true
+  } catch (error) {
+    byId('problem').textContent = `Not started. ${error instanceof TypeError ? 'Run /open-story again in Claude, then try again.' : error.message}`
+    byId('problem').hidden = false
+    drawReview()
+  }
+})
+
+function drawSlices() {
   const hadFocus = byId('slices').contains(document.activeElement)
 
   byId('slices').hidden = names.length < 2
@@ -674,9 +963,10 @@ async function showStory(wanted = name, mark) {
     byId('file').title = name
     byId('story-problem').hidden = true
     byId('comment-on').hidden = true
-    drawSlices(next.names)
-    drawCallouts()
-    drawOutline()
+    names = next.names
+    drawSlices()
+    drawReplies()
+    drawFindings()
     if (place) restoreScroll(place)
     else window.scrollTo({ top: 0, behavior: 'instant' })
     drawDraft()
@@ -692,7 +982,7 @@ async function showStory(wanted = name, mark) {
 // ---- The comment being written ----
 
 function drawDraft() {
-  const isHere = draft.quote !== '' && (draft.name === undefined || draft.name === name)
+  const isHere = draft.quote !== '' && draft.findingId === undefined && (draft.name === undefined || draft.name === name)
   const range = isHere ? findQuote(draft.quote, draft.line) : undefined
 
   if (range) Object.assign(draft, placeOf(range))
@@ -705,13 +995,14 @@ function drawDraft() {
   byId('quoted').textContent = draft.quote
   byId('place').textContent = draft.name ?? ''
   if (isHere && !range) byId('place').append(' · ', element('span', 'stale', 'this text has changed'))
-  byId('label').textContent = draft.quote === '' ? 'Reply to Claude' : 'Comment on this text'
+  const target = draft.findingId === undefined ? 'Comment on this text' : 'Reply to this finding'
+  byId('label').textContent = draft.quote === '' ? 'Reply to Claude' : target
   if (byId('comment').value !== draft.text) byId('comment').value = draft.text
   byId('send').disabled = isSending || draft.text.trim() === ''
 }
 
-function setQuote({ quote, line, endLine }) {
-  draft = { ...draft, name: quote === '' ? undefined : name, quote, line, endLine }
+function setQuote({ quote, line, endLine, findingId, name: file = name }) {
+  draft = { ...draft, name: quote === '' ? undefined : file, quote, line, endLine, findingId }
   byId('comment-on').hidden = true
   if (quote !== '') setCollapsed(false)
   drawDraft()
@@ -723,7 +1014,12 @@ function selectedRange() {
   const selection = getSelection()
   if (selection.isCollapsed || selection.rangeCount === 0 || selection.toString().trim() === '') return undefined
   const range = selection.getRangeAt(0)
-  return story.contains(range.commonAncestorContainer) ? range : undefined
+  const { commonAncestorContainer: around } = range
+  if (!story.contains(around)) return undefined
+  // A card is not the story's text. One the selection only touches, as a triple click does, is let be.
+  const isInCard = (around.nodeType === Node.TEXT_NODE ? around.parentElement : around).closest('.finding, .finding-item') !== null
+  const holdsCard = [...range.cloneContents().querySelectorAll('.finding')].some(card => card.textContent.trim() !== '')
+  return isInCard || holdsCard ? undefined : range
 }
 
 function offerComment() {
@@ -786,10 +1082,11 @@ byId('composer').addEventListener('submit', async event => {
     await call('/comment', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: sent.name ?? name, quote: sent.quote, line: sent.quote ? sent.line : undefined, endLine: sent.endLine, comment: sent.text }),
+      body: JSON.stringify({ name: sent.name ?? name, quote: sent.quote, line: sent.quote ? sent.line : undefined, endLine: sent.endLine, comment: sent.text, findingId: sent.findingId }),
     })
     // Words typed while it was on its way stay.
-    draft = { text: draft.text === sent.text ? '' : draft.text, quote: draft.quote === sent.quote ? '' : draft.quote }
+    const text = draft.text === sent.text ? '' : draft.text
+    draft = draft.quote === sent.quote ? { text, quote: '' } : { ...draft, text }
     byId('problem').hidden = true
   } catch (error) {
     byId('problem').textContent = `Not sent. ${error instanceof TypeError ? 'Run /open-story again in Claude, then send.' : error.message}`
@@ -819,7 +1116,7 @@ function drawMessage(message) {
 
   drawn.dataset.id = message.id
   drawn.classList.toggle('is-queued', message.state === 'queued')
-  drawn.append(element('h2', '', TITLES[message.from] + (message.state === 'queued' ? ' · queued' : '')))
+  drawn.append(element('h2', '', TITLES[message.from] + ({ queued: ' · queued', unsent: ' · not sent' }[message.state] ?? '')))
   if (message.quote) drawn.append(element('p', 'quoted', message.quote))
   if (message.html === undefined) {
     drawn.append(element('div', 'plain', message.text))
@@ -855,8 +1152,9 @@ function drawElapsed() {
   byId('elapsed').textContent = minutes > 0 ? `${minutes}m ${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`
 }
 
-function describeProgress({ isWorking, isWaiting, activity }) {
+function describeProgress({ isWorking, isWaiting, isStarting, activity }) {
   if (!isConnected) return ''
+  if (isStarting) return 'Starting the review'
   if (isWorking) return isWaiting ? 'Waiting for you in the terminal' : activity || 'Thinking'
 
   return byId('messages').querySelector('.is-queued') ? 'Sending to Claude' : ''
@@ -872,6 +1170,7 @@ function drawProgress() {
 
   byId('progress').hidden = text === ''
   byId('progress').classList.toggle('is-waiting', isWaiting)
+  document.body.classList.toggle('is-paused', !isConnected || isWaiting)
   byId('activity').textContent = text
   byId('activity').title = text
   byId('elapsed').hidden = !isWorking || isWaiting || status.since === undefined
@@ -882,6 +1181,7 @@ function drawProgress() {
   if (isWaiting) drawStatus('Claude needs you', 'Answer in the terminal.')
   else if (isConnected) drawStatus(isWorking ? 'Claude is working' : 'Claude is ready')
   if (text !== '' && wasAtEnd) list.scrollTop = list.scrollHeight
+  drawReview()
 }
 
 setInterval(() => {
@@ -890,8 +1190,9 @@ setInterval(() => {
 
 const events = new EventSource(`/events?token=${encodeURIComponent(token)}`)
 events.addEventListener('snapshot', event => {
-  const { messages, ...rest } = JSON.parse(event.data)
+  const { messages, findings: held = [], ...rest } = JSON.parse(event.data)
   status = rest
+  findings = held
   isConnected = true
   byId('messages').querySelectorAll('.message').forEach(message => message.remove())
   byId('empty').hidden = false
@@ -923,6 +1224,14 @@ events.addEventListener('status', event => {
   drawProgress()
   markMessages()
   save()
+})
+events.addEventListener('findings', event => {
+  // At the top, the summary of what has just been found is what to see.
+  const mark = scrollY === 0 ? undefined : markScroll()
+  findings = JSON.parse(event.data)
+  drawFindings()
+  restoreScroll(mark)
+  drawDraft()
 })
 events.addEventListener('story', () => showStory())
 events.addEventListener('error', () => {
