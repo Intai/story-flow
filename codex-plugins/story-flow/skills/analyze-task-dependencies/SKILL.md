@@ -37,13 +37,9 @@ When analyzing dependencies, prefer parallelism by default:
 
 ## Output Format
 
-Present the analysis as a proposed replacement for the "## Tasks" section. Do NOT edit the story file automatically.
+Replace the "## Tasks" section of the story file with the grouped tasks, without asking for confirmation.
 
-Ask the user: "Would you like me to update the story file with these grouped tasks?"
-
-Only edit the story file if the user confirms.
-
-Proposed format:
+Format:
 
 ```markdown
 ## Tasks
@@ -143,7 +139,7 @@ If a sequential group's only prerequisite is the last task of a prior sequential
 
 ## Completion
 
-This skill is a standalone analysis task. After updating the story file (or if the user declines):
+This skill is a standalone analysis task. After updating the story file:
 - Report that the task dependency analysis is complete.
 - Do NOT proceed to implementation planning, codebase exploration, or any other workflow phases.
 - STOP and wait for the user's next instruction.
