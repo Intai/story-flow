@@ -15,8 +15,12 @@ const HOST = '127.0.0.1'
 const MAX_BODY_BYTES = 64 * 1024
 const MAX_MESSAGES = 500
 const WATCH_SETTLE_MS = 80
-const SLICE_NAME = /^(.+?)-\d+-.+-story\.md$/
-const PAGE_PATH = join(dirname(fileURLToPath(import.meta.url)), 'page.html')
+const PAGE_FOLDER = join(dirname(fileURLToPath(import.meta.url)), 'page')
+// The page's own files, by the path asked for: no other is served.
+const ASSETS = {
+  '/page.css': { file: 'page.css', type: 'text/css; charset=utf-8' },
+  '/page.js': { file: 'page.js', type: 'text/javascript; charset=utf-8' },
+}
 
 class RequestError extends Error {
   constructor(status, message) {
@@ -25,10 +29,22 @@ class RequestError extends Error {
   }
 }
 
-// The story and the slices split from the same feature, in slice order.
+// The feature and slice number a name could hold. A ticket ID reads like one, so there may be several.
+function sliceReadings(name) {
+  return [...name.matchAll(/-(\d+)(?=-.+-story\.md$)/g)]
+    .filter(({ index }) => index > 0)
+    .map(({ index, 1: number }) => ({ feature: name.slice(0, index), number: Number(number) }))
+}
+
+// The story and the slices split from the same feature, in slice order. Slices are numbered from 1,
+// so a number without a first slice beside it, such as a ticket's, is not a slice's.
 export function selectSlices(names, storyName) {
-  const feature = SLICE_NAME.exec(storyName)?.[1]
-  const slices = names.filter(name => feature !== undefined && SLICE_NAME.exec(name)?.[1] === feature)
+  const readings = [...new Set([storyName, ...names])].map(name => ({ name, slices: sliceReadings(name) }))
+  const slicesOf = feature => readings.filter(({ slices }) => slices.some(slice => slice.feature === feature))
+  const hasFirst = feature =>
+    readings.some(({ slices }) => slices.some(slice => slice.feature === feature && slice.number === 1))
+  const feature = sliceReadings(storyName).find(slice => hasFirst(slice.feature))?.feature
+  const slices = feature === undefined ? [] : slicesOf(feature).map(({ name }) => name)
 
   return [...new Set([storyName, ...slices])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
 }
@@ -249,15 +265,22 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
 
   const servePage = async response => {
     const nonce = randomBytes(16).toString('base64')
-    const page = await readFile(PAGE_PATH, 'utf8')
+    const page = await readFile(join(PAGE_FOLDER, 'index.html'), 'utf8')
 
     response.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
       'content-security-policy':
-        `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; ` +
+        `default-src 'none'; script-src 'self' 'nonce-${nonce}'; style-src 'self'; connect-src 'self'; ` +
         `base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     })
     response.end(page.replaceAll('{{nonce}}', nonce))
+  }
+
+  const serveAsset = async (response, { file, type }) => {
+    const text = await readFile(join(PAGE_FOLDER, file), 'utf8')
+
+    response.writeHead(200, { 'content-type': type })
+    response.end(text)
   }
 
   const serveEvents = (request, response) => {
@@ -273,6 +296,11 @@ export async function startReview({ storyPath, port = 0, token = randomBytes(24)
 
     // The exact Host refuses a site that points its own name at this address.
     if (`http://${request.headers.host}` !== origin) throw new RequestError(403, 'Unknown host.')
+
+    // Without the token, which a link in the page does not carry: they hold nothing of the story.
+    if (request.method === 'GET' && Object.hasOwn(ASSETS, url.pathname)) {
+      return serveAsset(response, ASSETS[url.pathname])
+    }
     if (!isSameToken(request.headers['x-story-token'] ?? url.searchParams.get('token'), token)) {
       throw new RequestError(403, 'Open the address printed by /open-story.')
     }

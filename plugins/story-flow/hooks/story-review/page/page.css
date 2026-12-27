@@ -1,0 +1,280 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#ffffff, #17191c);
+  --panel: light-dark(#f5f6f7, #1f2226);
+  --raised: light-dark(#ffffff, #282c31);
+  --text: light-dark(#1f2328, #e4e6e9);
+  --muted: light-dark(#5b636d, #a0a8b2);
+  --line: light-dark(#dde0e4, #363b42);
+  --accent: light-dark(#0b5cad, #7db8f5);
+  --on-accent: light-dark(#ffffff, #10151b);
+  --code: light-dark(#eef0f2, #2b3036);
+  --quote: light-dark(#cfe3f8, #234567);
+  --risk: light-dark(#a3341c, #ff9d85);
+  --risk-fill: light-dark(#fdf0ec, #38231e);
+  --discuss: light-dark(#6a4a00, #f0c560);
+  --discuss-fill: light-dark(#fdf5df, #342b17);
+  --top: 51px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The panel takes the width the story can't use: what the sidebar, the column and the padding around it leave.
+   The sidebar counts even while hidden, so showing it leaves the panel as it is. */
+.layout { --side: 0px; --sidebar: 230px; --column: 100ch; --gutter: 40px; display: grid; grid-template-columns: var(--side) minmax(0, 1fr) clamp(420px, 100% - var(--sidebar) - var(--column) - 2 * var(--gutter), 640px); grid-template-rows: var(--top) auto; min-height: 100vh; }
+.layout.is-collapsed { grid-template-columns: var(--side) minmax(0, 1fr); }
+.layout.has-sidebar { --side: var(--sidebar); }
+.layout:not(.has-sidebar) .sidebar { display: none; }
+/* Spans both rows: a sticky element stays within its grid area, and its own row would hold it still. */
+.top { grid-area: 1 / 1 / 3 / 3; align-self: start; position: sticky; top: 0; z-index: 3; display: flex; align-items: stretch; gap: 20px; height: var(--top); padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--page); }
+/* Room for the collapsed panel's bar at its widest. */
+.is-collapsed .top { padding-right: 370px; }
+.slices { display: flex; gap: 4px; min-width: 0; margin-left: -12px; overflow-x: auto; scrollbar-width: none; }
+.slices button { flex: none; padding: 0 12px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-size: 14px; }
+.slices button:hover { color: var(--text); }
+.slices button:focus-visible { outline-offset: -3px; }
+.slices button[aria-pressed="true"] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+.file { flex: 1 1 0; min-width: 0; margin: 0; align-self: center; color: var(--muted); font: 13px/1.5 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slices:not([hidden]) + .file { padding-left: 20px; border-left: 1px solid var(--line); }
+
+.sidebar { grid-area: 2 / 1; align-self: start; position: sticky; top: var(--top); display: flex; flex-direction: column; height: calc(100vh - var(--top)); }
+.outline { flex: 1; min-height: 0; overflow-y: auto; padding: 31px 8px 32px 24px; font-size: 14px; line-height: 1.4; }
+.outline a { display: flex; padding: 4px 8px; border-radius: 4px; color: var(--muted); text-decoration: none; }
+.outline .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The two icons differ in width, so each is centred in a slot of its own. */
+.outline .flag { flex: none; width: 16px; text-align: center; font-weight: 700; }
+.outline .label + .flag { margin-left: 6px; }
+.outline a:hover { color: var(--text); background: var(--panel); }
+.outline .level-2 { margin-top: 8px; color: var(--text); font-weight: 600; }
+/* With the padding above, the first title shares a line with the story's first words. */
+.outline a:first-child { margin-top: 0; }
+.outline .level-3, .outline .item-link { padding-left: 20px; }
+
+.icon-button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); }
+.icon-button:hover { color: var(--text); background: var(--panel); }
+.icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#theme { align-self: flex-end; margin: 8px; }
+/* The icon, not the space around it, lines up with the row's padding. */
+#toggle-sidebar { align-self: center; margin: 0 -7px; }
+
+main { grid-area: 2 / 2; padding: 32px var(--gutter) 50vh; min-width: 0; }
+.column { max-width: var(--column); margin: 0 auto; }
+
+.summary { margin-bottom: 32px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.summary summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+/* Drawn here, as each browser leaves a different gap after its own triangle. */
+.summary summary::-webkit-details-marker { display: none; }
+.summary summary::before { content: ""; flex: none; width: 10px; height: 9px; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.summary:not([open]) summary::before { width: 9px; height: 10px; margin-right: 1px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.summary ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.summary li { margin: 4px 0; }
+.summary a { display: block; padding: 4px 0; color: var(--text); text-decoration: none; font-size: 15px; line-height: 1.45; }
+.summary a:hover { text-decoration: underline; }
+.tag { margin-right: 6px; font-weight: 700; }
+.tag-risk { color: var(--risk); }
+.tag-discuss { color: var(--discuss); }
+
+/* Set here, not as the page's scroll padding, which would scroll it when a button in the top row takes focus. */
+.column :is(a, button, summary, .summary, .finding, [data-line]) { scroll-margin-top: calc(var(--top) + 8px); }
+.prose { overflow-wrap: break-word; }
+.prose h1, .prose h2, .prose h3, .prose h4 { line-height: 1.25; margin: 1.8em 0 0.6em; text-wrap: balance; }
+.prose > :first-child { margin-top: 0; }
+.prose h1 { font-size: 28px; }
+.prose h2 { font-size: 23px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.prose h3 { font-size: 19px; }
+.prose h4 { font-size: 16px; }
+.prose p { margin: 0 0 1em; }
+.prose ul, .prose ol { margin: 0 0 1em; padding-left: 1.5em; }
+.prose li { margin: 0.4em 0; }
+.prose li > ul, .prose li > ol { margin: 0.4em 0; }
+.prose li > p { margin: 0 0 0.4em; }
+.prose code { padding: 1px 5px; border-radius: 4px; background: var(--code); font: 0.87em/1.5 var(--mono); overflow-wrap: anywhere; }
+.prose code.path { padding: 0; background: none; color: var(--accent); }
+.prose pre { margin: 0 0 1em; padding: 12px 16px; border-radius: 6px; background: var(--code); overflow-x: auto; }
+.prose pre code { padding: 0; background: none; overflow-wrap: normal; }
+.prose blockquote { margin: 0 0 1em; padding-left: 16px; border-left: 3px solid var(--line); color: var(--muted); }
+.prose .table { margin: 0 0 1em; overflow-x: auto; }
+.prose table { border-collapse: collapse; font-size: 15px; }
+.prose th, .prose td { padding: 6px 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.prose th { background: var(--panel); }
+.prose td code { overflow-wrap: normal; }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+/* The whole address stays in the text, so a selection still quotes it. */
+.prose a { display: inline-block; max-width: min(38ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+.prose li.task { position: relative; margin: 0 0 12px; padding: 14px 16px 14px 52px; border: 1px solid var(--line); border-radius: 8px; list-style: none; }
+.prose ol:has(> .task), .prose ul:has(> .task) { padding-left: 0; }
+.prose li.task::before { content: attr(data-task); position: absolute; left: 0; top: 14px; width: 40px; text-align: right; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.prose li.task > ul, .prose li.task > ol { margin-top: 8px; font-size: 15px; }
+/* What ends a task leaves the space below it to the box. The Reply of a callout, out of the flow, ends nothing. */
+.prose li.task :is(ul, ol, li, p):nth-last-child(1 of :not(.reply)):not(.finding *) { margin-bottom: 0; }
+.lead { color: var(--muted); }
+.agent { padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); font-size: 0.87em; font-weight: 600; white-space: nowrap; }
+
+/* Its words start as far in as the title of a finding, 36px. */
+.prose .callout { position: relative; padding: 10px 44px 10px 36px; border-radius: 6px; }
+.prose li.callout { list-style: none; margin-left: -1.5em; }
+.prose li.task.callout { margin-left: 0; padding-left: 52px; }
+.prose .callout-risk { background: var(--risk-fill); box-shadow: inset 0 0 0 1px var(--risk); }
+.prose .callout-discuss { background: var(--discuss-fill); box-shadow: inset 0 0 0 1px var(--discuss); }
+/* The icons differ in width, so each is centred in a slot of the same one. */
+.prose .callout:not(.task)::before { position: absolute; left: 14px; top: 10px; width: 16px; text-align: center; font-weight: 700; }
+.prose .callout-risk:not(.task)::before { content: "⚠"; color: var(--risk); }
+.prose .callout-discuss:not(.task)::before { content: "?"; color: var(--discuss); }
+/* Every button in a callout or a finding is 8px inside the border, which is 1px. */
+.reply { position: absolute; right: 9px; top: 9px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 4px; background: var(--page); font-size: 13px; }
+.prose .callout:has(> .reply:not([hidden])) { padding-right: 72px; }
+.reply::before { content: "Reply"; }
+.callout-risk > .reply { color: var(--risk); }
+.callout-discuss > .reply { color: var(--discuss); }
+.finding { margin: 0.6em 0 1em; padding: 12px 16px 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--page); font-size: 15px; line-height: 1.5; }
+.finding:focus { outline: none; }
+.finding:focus-visible { outline: 2px solid var(--accent); }
+#findings:not(:empty) { margin-bottom: 32px; }
+/* A card among list items is one itself, without a bullet or a number of the list's. */
+.prose .finding-item { list-style: none; counter-increment: list-item 0; }
+.prose .finding-item > .finding { margin: 0; }
+.prose .task > .finding:nth-last-child(1 of :not(.reply)) { margin-bottom: 0; }
+/* As far out as the callout it answers. */
+.prose .finding-item.under-callout { margin-left: -1.5em; }
+.prose :is(ul, ol):has(> .task) > .finding-item { margin: 0 0 12px; }
+/* A row, so a title that wraps stays clear of the flag. */
+.finding .title { display: flex; align-items: baseline; margin: 0 0 6px; font-weight: 600; }
+/* The font draws the flag smaller than the other icons. Scaled, as a larger font size would make its line taller. */
+.outline .tag-finding { transform: scale(1.25); }
+.summary .tag-finding::before, .finding .title::before { content: "⚑"; display: inline-block; margin-right: 8px; color: var(--accent); transform: scale(1.25); transform-origin: left; }
+/* With the card's border and padding, 36px. */
+.finding .title::before { flex: none; width: 19px; margin-right: 0; }
+.finding .prose > :last-child { margin-bottom: 0; }
+/* The same bullet however deep in the story's lists the card sits. */
+.finding .prose > ul { list-style-type: disc; }
+/* The heading looks like the title and is as close to its text. */
+.finding .proposal { margin-top: 14px; }
+.finding .proposal h4 { margin: 0 0 6px; font-size: inherit; font-weight: 600; line-height: inherit; }
+.finding .answers { display: flex; justify-content: flex-end; align-items: center; gap: 8px; min-height: 27px; margin: 10px -8px 0 0; }
+.finding .answers .state-text { display: flex; align-items: center; gap: 10px; color: var(--accent); font-size: 14px; font-weight: 600; }
+.finding .problem { text-align: right; }
+.finding.is-skipped { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-color: var(--line); color: var(--muted); }
+.finding.is-skipped p { flex: 1; min-width: 0; margin: 0; }
+.secondary { padding: 5px 15px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font-size: 15px; font-weight: 600; }
+.secondary:hover:enabled { border-color: var(--muted); }
+.secondary:disabled { opacity: 0.5; cursor: default; }
+/* As small as the Reply of a callout. Accept stays filled, as it alone changes the story. */
+.finding :is(.primary, .secondary) { padding: 2px 8px; border: 1px solid var(--accent); border-radius: 4px; font-size: 13px; font-weight: 400; line-height: 1.6; }
+.finding .secondary, .finding .secondary:hover:enabled { border-color: currentColor; background: var(--page); color: var(--accent); }
+.finding.is-skipped .secondary:enabled { color: var(--muted); }
+.tag-finding { color: var(--accent); }
+.arrived:not(h1, h2, h3), .arrived:is(h1, h2, h3)::before { animation: arrived 1.6s ease-out; }
+/* A heading has no padding, so its colour lies on a layer behind it that reaches past the text. */
+.arrived:is(h1, h2, h3) { position: relative; isolation: isolate; }
+.arrived:is(h1, h2, h3)::before { content: ""; position: absolute; inset: -4px -12px; z-index: -1; border-radius: 6px; }
+/* Rests on the underline, which stays in sight. */
+h2.arrived::before { bottom: 0; }
+@keyframes arrived { from { background-color: var(--quote); } }
+::highlight(quoted) { background: var(--quote); }
+
+.panel { grid-area: 1 / 3 / 3 / 4; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); background: var(--panel); }
+.status { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: var(--top); padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.state { display: flex; flex-wrap: wrap; gap: 0 8px; min-width: 0; line-height: 1.4; }
+.is-collapsed .state { flex-wrap: nowrap; white-space: nowrap; }
+.state strong { white-space: nowrap; }
+.state span { color: var(--muted); }
+.dot { align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.is-working .dot { background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+.is-waiting .dot { background: var(--discuss); animation: none; }
+.is-waiting #state { color: var(--discuss); }
+@keyframes slide-in { from { transform: translateX(-100%); } }
+@keyframes pulse { 50% { opacity: 0.25; } }
+.state #unread { color: var(--accent); font-weight: 700; }
+#toggle { flex: none; min-width: 60px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); font-size: 14px; }
+#toggle:hover { border-color: var(--muted); }
+.is-collapsed .messages, .is-collapsed .composer, .is-collapsed #hint { display: none; }
+/* Lies in the top row, flush with the corner, so Show sits exactly where Hide was. */
+.is-collapsed .panel { position: fixed; inset: 0 0 auto auto; z-index: 4; height: auto; }
+.messages { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
+.empty { color: var(--muted); font-size: 15px; }
+.message { margin-bottom: 20px; font-size: 15px; line-height: 1.55; overflow-wrap: break-word; }
+.message h2 { margin: 0 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.message .plain { white-space: pre-wrap; }
+.message.reader { padding: 10px 12px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); }
+.message.terminal .plain { max-height: 6.2em; overflow: hidden; color: var(--muted); }
+.message .prose h1, .message .prose h2, .message .prose h3 { margin: 1em 0 0.4em; padding: 0; border: 0; font-size: 16px; color: var(--text); }
+.quoted { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--accent); color: var(--muted); font-size: 14px; line-height: 1.45; white-space: pre-wrap; max-height: 8.7em; overflow: auto; }
+
+.progress { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--accent); font-size: 14px; font-weight: 600; }
+.dots { flex: none; display: flex; gap: 4px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: bounce 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+.progress.is-waiting { padding: 8px 12px; border-radius: 6px; background: var(--discuss-fill); box-shadow: inset 0 0 0 1px var(--discuss); color: var(--discuss); }
+/* Still while Claude waits for an answer, or can't be heard. */
+.is-paused .dots i { animation: none; }
+#activity { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#elapsed { flex: none; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+@keyframes bounce { 0%, 60%, 100% { transform: none; opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+.composer { padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.chip { position: relative; margin-bottom: 8px; padding-right: 32px; }
+.chip .place { margin: 0 0 2px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.chip .stale { color: var(--discuss); font-weight: 600; }
+.chip button { position: absolute; right: 0; top: 0; width: 28px; height: 28px; border: 0; border-radius: 4px; background: none; font-size: 18px; line-height: 1; }
+.chip button:hover { background: var(--code); }
+.composer label { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; }
+textarea { width: 100%; min-height: 84px; max-height: 40vh; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--text); font: inherit; font-size: 15px; resize: vertical; field-sizing: content; }
+.actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+#keys { flex: 1; }
+.primary { padding: 6px 16px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; }
+.primary:disabled { opacity: 0.5; cursor: default; }
+.composer { container-type: inline-size; }
+/* The longest label leaves no room for the hint, which would wrap. Its space stays, to hold the buttons right. */
+@container (max-width: 360px) { .actions:has(> .is-long:not([hidden])) #keys { visibility: hidden; height: 0; } }
+.split { position: relative; display: flex; }
+.split > .secondary { white-space: nowrap; }
+.split > #run:has(+ :not([hidden])) { border-radius: 6px 0 0 6px; }
+#more { display: grid; place-items: center; width: 32px; margin-left: -1px; padding: 0; border-radius: 0 6px 6px 0; }
+#more svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.split > .secondary:is(:hover, :focus-visible) { z-index: 1; }
+.menu { position: absolute; right: 0; bottom: calc(100% + 4px); z-index: 2; min-width: 100%; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); }
+.menu button { display: block; width: 100%; padding: 5px 10px; border: 0; border-radius: 4px; background: none; color: var(--text); font-size: 15px; text-align: left; white-space: nowrap; }
+.menu button::before { content: "✓"; display: inline-block; width: 20px; visibility: hidden; }
+.menu button[aria-checked="true"]::before { visibility: visible; }
+.menu button:is(:hover, :focus-visible) { background: var(--code); }
+.problem { margin: 8px 0 0; color: var(--risk); font-size: 14px; }
+#comment-on { position: absolute; z-index: 2; box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); }
+
+@media (max-width: 1240px) {
+  .layout { grid-template-columns: minmax(0, 1fr) 380px; }
+  .layout.is-collapsed { grid-template-columns: minmax(0, 1fr); }
+  /* Over the story, which stays as it is. */
+  .sidebar { position: fixed; left: 0; z-index: 5; width: min(280px, 85vw); border-right: 1px solid var(--line); background: var(--page); box-shadow: 4px 0 16px rgb(0 0 0 / 0.2); animation: slide-in 0.15s ease-out; }
+  /* With the links' own padding, the same space on both sides as the top row has. */
+  .outline { padding-inline: 16px; }
+  #theme { margin-right: 17px; }
+  .top { grid-column: 1; }
+  main { grid-column: 1; }
+  .panel { grid-column: 2; }
+}
+@media (max-width: 820px) {
+  .layout { display: block; }
+  main { padding: 20px 16px 60vh; }
+  .panel { position: fixed; inset: auto 0 0; height: auto; max-height: 48vh; border: 0; border-top: 1px solid var(--line); }
+  .is-collapsed main { padding-bottom: 120px; }
+  .is-collapsed .panel { inset: auto 0 0; border-top: 1px solid var(--line); }
+  .top, .is-collapsed .top { padding: 0 16px; }
+  /* The top follows the story's, so the first lines still match. */
+  .outline { padding-top: 19px; padding-inline: 8px; }
+  #theme { margin-right: 8px; }
+  .slices:not([hidden]) + .file { display: none; }
+  .messages { padding: 12px 16px; }
+  .composer { padding: 8px 16px 12px; }
+  textarea { min-height: 44px; }
+  .prose li.task { padding-left: 40px; }
+  .prose li.task::before { width: 28px; }
+  .prose li.task.callout { padding-left: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .sidebar.sidebar, .arrived.arrived, .arrived.arrived::before, .status .dot.dot, .dots i.dot-part:nth-child(n) { animation: none; } }

@@ -112,6 +112,18 @@ test('selectSlices keeps to the slices of one feature, in order', () => {
   assert.deepEqual(selectSlices(names, 'notes.md'), ['notes.md'])
 })
 
+test('selectSlices does not take a ticket number for a slice number', () => {
+  const tickets = ['PROJ-123-login-story.md', 'PROJ-124-billing-story.md']
+  assert.deepEqual(selectSlices(tickets, tickets[0]), [tickets[0]])
+
+  const split = ['PROJ-123-login-1-api-story.md', 'PROJ-123-login-2-ui-story.md']
+  assert.deepEqual(selectSlices([...tickets, ...split], split[1]), split)
+  assert.deepEqual(selectSlices([...tickets, ...split], tickets[1]), [tickets[1]])
+
+  const numbered = ['invoices-1-list-story.md', 'invoices-2-top-3-story.md']
+  assert.deepEqual(selectSlices(numbered, numbered[1]), numbered)
+})
+
 describe('server', () => {
   const emitted = []
   let folder
@@ -181,9 +193,25 @@ describe('server', () => {
 
   test('serves the page under a policy that allows only its own code', async () => {
     const { headers, text } = await call('/')
-    const nonce = /script-src 'nonce-([^']+)'/.exec(headers['content-security-policy'])[1]
+    const policy = headers['content-security-policy']
+    const nonce = /script-src 'self' 'nonce-([^']+)';/.exec(policy)[1]
+    assert.match(policy, /default-src 'none';.* style-src 'self';/)
     assert.ok(text.includes(`<script nonce="${nonce}"`))
     assert.ok(!text.includes('{{nonce}}'))
+  })
+
+  test("serves the page's own files without the token, and no others", async () => {
+    const headers = { 'x-story-token': '' }
+    for (const [path, type] of [['/page.css', 'text/css'], ['/page.js', 'text/javascript']]) {
+      const asset = await call(path, { headers })
+      assert.equal(asset.status, 200)
+      assert.ok(asset.headers['content-type'].startsWith(type))
+      assert.equal((await call(path, { headers: { host: `evil.test:${review.port}` } })).status, 403)
+    }
+    for (const path of ['/server.mjs', '/index.html', '/page/page.js', '/..%2fserver.mjs']) {
+      assert.equal((await call(path, { headers })).status, 403)
+      assert.equal((await call(path)).status, 404)
+    }
   })
 
   test('hands on a comment with the line its quote is on', async () => {
