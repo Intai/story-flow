@@ -1,0 +1,14 @@
+{
+  "name": "story-flow-dev",
+  "private": true,
+  "type": "module",
+  "description": "Development tools only: the plugins need no install",
+  "scripts": {
+    "test": "npm run test:plugin && npm run test:node",
+    "test:plugin": "claude plugin test plugins/story-flow",
+    "test:node": "node --test \"plugins/story-flow/hooks/**/*.node-test.mjs\""
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

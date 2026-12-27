@@ -150,6 +150,8 @@ async function openPage($: Parameters<TestBody>[0], on: Parameters<TestBody>[1])
   const closed: unknown[] = []
   const pieces: string[] = []
   let child = 0
+  // The stories in the folder. Undefined for one that cannot be read.
+  const files: Record<string, string | undefined> = { 'a-story.md': 'As a user', 'b-story.md': 'As an admin', 'notes.md': 'Notes' }
   const session = { load: (): unknown => undefined, entered: (text: string): unknown => ({ text }) }
   let wake = () => {}
 
@@ -158,6 +160,12 @@ async function openPage($: Parameters<TestBody>[0], on: Parameters<TestBody>[1])
   on('ui.status', () => ({ value: undefined }))
   on('ui.panes', () => ({ value: [] }))
   on('fs.exists', (_, e) => ({ value: e.path === '/repo/docs/a-story.md' }))
+  on('fs.list', () => ({ value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1 })) }) as never)
+  on('fs.read', (_, e) => {
+    const text = files[e.path.replace('/repo/docs/', '')]
+    if (text === undefined) throw new Error('unreadable')
+    return { value: text } as never
+  })
   on('process.open', () => {
     child += 1
     pieces.push(READY)
@@ -207,7 +215,7 @@ async function openPage($: Parameters<TestBody>[0], on: Parameters<TestBody>[1])
   const end = (reason: string, turnId: string) =>
     $.turn.complete({ answer: reason === 'answer' ? 'Done.' : '', reason, durationMs: 1, isAborted: false, turnId } as never)
 
-  return { sent, prompts, contexts, closed, session, say, settle, open, show, shown, run, end }
+  return { sent, prompts, contexts, closed, files, session, say, settle, open, show, shown, run, end }
 }
 
 test('findings show only with a page open, from the main session', async ($, on) => {
@@ -235,8 +243,10 @@ test('accepted findings each take a turn, and open again when it is cut short', 
 
   await page.run(page.prompts[0]!, 't1')
   expect(page.shown()).toEqual(['1 applying', '2 queued', '3 skipped'])
+  page.files['a-story.md'] = 'As a member'
   await page.end('answer', 't1')
   expect(page.shown()).toEqual(['2 queued', '3 skipped'])
+  expect(page.sent.filter(event => event.type === 'reply').at(-1)?.note).toBe(undefined)
 
   await page.run(page.prompts[1]!, 't2')
   await page.end('aborted', 't2')
@@ -248,6 +258,42 @@ test('accepted findings each take a turn, and open again when it is cut short', 
   await page.say({ type: 'accept', id: 'm3', findingId: '2' })
   expect(page.shown()).toEqual(['2 open', '3 skipped'])
   expect(page.sent.find(event => event.type === 'unsent' && event.id === 'm3')?.note).toContain('did not take this: stopped. If you interrupted')
+})
+
+for (const [what, reason, change, left, note] of [
+  ['the story is as it was', 'answer', () => {}, ['1 open'], 'did not change'],
+  ['only another file changed', 'answer', files => (files['notes.md'] = 'New'), ['1 open'], 'did not change'],
+  ['another slice changed', 'answer', files => (files['b-story.md'] = 'New'), [], undefined],
+  ['the story cannot be read', 'answer', files => (files['a-story.md'] = undefined), ['1 open'], 'did not change'],
+  ['the turn was cut short', 'aborted', files => (files['a-story.md'] = 'New'), ['1 open'], 'Interrupted'],
+] as [string, string, (files: Record<string, string | undefined>) => void, string[], string | undefined][]) {
+  test(`an accepted finding is ${left.length > 0 ? 'open again' : 'done with'} when ${what}`, async ($, on) => {
+    const page = await openPage($, on)
+    await page.open()
+    await page.show([FINDING])
+    await page.say({ type: 'accept', id: 'm1', findingId: '1' })
+    await page.run(page.prompts[0]!, 't1')
+    change(page.files)
+    await page.end(reason, 't1')
+
+    expect(page.shown()).toEqual(left)
+    const said = page.sent.filter(event => event.type === 'reply').at(-1)?.note
+    if (note === undefined) expect(said).toBe(undefined)
+    else expect(said).toContain(note)
+  })
+}
+
+test('an accepted finding shown again in its turn stays open, without a note', async ($, on) => {
+  const page = await openPage($, on)
+  await page.open()
+  await page.show([FINDING])
+  await page.say({ type: 'accept', id: 'm1', findingId: '1' })
+  await page.run(page.prompts[0]!, 't1')
+  await page.show([{ ...FINDING, proposal: 'Cut half.' }])
+  await page.end('answer', 't1')
+
+  expect(page.shown()).toEqual(['1 open'])
+  expect(page.sent.filter(event => event.type === 'reply').at(-1)?.note).toBe(undefined)
 })
 
 test('the next prompt, from the page or typed, tells Claude which findings were skipped', async ($, on) => {

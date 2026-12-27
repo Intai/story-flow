@@ -125,9 +125,9 @@ export function moveFinding(findings: ReviewFinding[], id: string, from: Finding
   return findings.map(one => (one.id === id && one.state === from ? { ...one, state: to } : one))
 }
 
-// What the end of a turn leaves: a finding it applied is done with, unless the turn was cut short.
-export function settleApplying(findings: ReviewFinding[], isAnswered: boolean): ReviewFinding[] {
-  return isAnswered
+// What the end of a turn leaves: a finding it applied is done with, and one it did not is open again.
+export function settleApplying(findings: ReviewFinding[], isApplied: boolean): ReviewFinding[] {
+  return isApplied
     ? findings.filter(one => one.state !== 'applying')
     : findings.map(one => (one.state === 'applying' ? { ...one, state: 'open' as const } : one))
 }

@@ -1,4 +1,4 @@
-// Run with: node --test plugins/story-flow/hooks/story-review/server.test.mjs
+// Run with: npm run test:node
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'

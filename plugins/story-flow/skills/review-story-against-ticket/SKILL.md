@@ -45,7 +45,9 @@ user-invocable: false
   - Write a proposal that makes several changes as a list, one bullet per change. Keep a single change as a sentence.
   - End the turn with a short message: the number of findings, by slice for a split story, and the verdict of the Task Implementation Summary. Don't list the findings again.
   - Each finding the developer accepts arrives as a prompt of its own. Read the story again and apply that finding alone, as above, deleting its marker if it has one. If an earlier fix has made its proposal out of date, don't apply it: call the tool again with the proposal updated.
+  - If an accepted finding can't be applied, or needs an answer first, leave the story alone and say why. Its card stays open. Call the tool again if the proposal changes.
   - When the developer replies to a finding, answer and leave the story alone until they accept it. If the answer changes the proposal, call the tool again.
+  - If the developer asks in words for findings to be applied, that accepts them: apply them, then call the tool again with only the findings still open, or an empty list when none are.
   - Each call replaces the cards, so pass every finding still open, under the ids they had.
   - The developer can skip a finding, which arrives as a note beside their next prompt. A skipped finding is settled, even when it leaves a `[Risk: …]` or `[Discuss: …]` marker in the story: don't list it as open, offer to apply it or show it again, unless the developer brings it up.
   - Don't press for an answer to a finding still open.

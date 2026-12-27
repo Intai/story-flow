@@ -365,6 +365,7 @@ type SentPrompt = { text: string; findingId?: string }
 type StoryReview = { server: ReviewServer; storyPath: string; ready?: ReviewReady; sent: Map<string, SentPrompt> }
 
 const OPEN_STORY = 'open-story'
+const UNAPPLIED = 'The story did not change, so the finding is still open. Reply to it, accept it again or skip it.'
 
 const RUNS: Record<RunKind, { name: string; text: string; format: (root: string, paths: string[]) => string }> = {
   review: { name: 'review', text: 'Review the story', format: formatReviewPrompt },
@@ -387,6 +388,8 @@ let isWaiting = false
 // The main loop's tool calls under way, oldest first.
 let activities: { text: string }[] = []
 let lastReply = ''
+// The stories as they were when the turn applying a finding began.
+let storiesBefore: string | undefined
 
 async function sendToReview($: EngineInterface, event: Record<string, unknown>) {
   if (review === undefined) return
@@ -652,6 +655,29 @@ async function showWaiting($: EngineInterface, status: string) {
   await sendToReview($, { type: 'waiting', isWaiting })
 }
 
+// The story of the findings and those beside it, as a fix can land in another slice.
+async function readStories($: EngineInterface): Promise<string | undefined> {
+  const [, folder = '', storyName = ''] = /^(.*[\\/])?([^\\/]+)$/.exec(findingsStory) ?? []
+
+  try {
+    const names = (await $.fs.list(folder))
+      .map(entry => entry.name)
+      .filter(name => name === storyName || name.endsWith('-story.md'))
+      .sort()
+    const texts = await Promise.all(names.map(name => $.fs.read(`${folder}${name}`)))
+
+    return JSON.stringify(names.map((name, index) => [name, texts[index]]))
+  } catch {
+    return undefined
+  }
+}
+
+async function isStoryChanged($: EngineInterface): Promise<boolean> {
+  const after = await readStories($)
+
+  return storiesBefore !== undefined && after !== undefined && after !== storiesBefore
+}
+
 async function showTurnStart($: EngineInterface, e: { text: string; agentId?: string }) {
   if (e.agentId !== undefined) return
 
@@ -662,7 +688,10 @@ async function showTurnStart($: EngineInterface, e: { text: string; agentId?: st
   const [id, prompt] = [...(review?.sent ?? [])].find(([, sent]) => sent.text === e.text) ?? []
   if (id !== undefined) review?.sent.delete(id)
   await sendToReview($, { type: 'start', commentId: id, text: e.text, since: turnStartedAt })
-  if (prompt?.findingId !== undefined) await showFindings($, moveFinding(findings, prompt.findingId, 'queued', 'applying'))
+  if (prompt?.findingId !== undefined) {
+    storiesBefore = await readStories($)
+    await showFindings($, moveFinding(findings, prompt.findingId, 'queued', 'applying'))
+  }
 }
 
 async function showTurnEnd($: EngineInterface, e: SubagentTurn & { reason: string }) {
@@ -675,9 +704,12 @@ async function showTurnEnd($: EngineInterface, e: SubagentTurn & { reason: strin
   // An interrupt at a permission prompt ends the turn as an answer without words.
   const isAnswered = e.reason === 'answer' && e.answer !== ''
   const ending = e.reason === 'aborted' ? 'Interrupted in the terminal.' : 'The turn ended without a reply. See the terminal.'
-  const note = isAnswered ? undefined : ending
+  const isApplying = findings.some(one => one.state === 'applying')
+  const isApplied = isApplying && isAnswered && (await isStoryChanged($))
+  const unapplied = isApplying && !isApplied ? UNAPPLIED : undefined
+  const note = isAnswered ? unapplied : ending
   await sendToReview($, { type: 'reply', text: e.answer, note })
-  if (findings.some(one => one.state === 'applying')) await showFindings($, settleApplying(findings, isAnswered))
+  if (isApplying) await showFindings($, settleApplying(findings, isApplied))
 }
 
 // ---- Registration: one hook per event, each feature observing in turn ----
