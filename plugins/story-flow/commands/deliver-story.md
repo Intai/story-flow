@@ -1,6 +1,6 @@
 ---
 argument-hint: [one or more ticket IDs e.g. PROJ-123, 86d2uf1mh, 4821 or feature description]
-description: Deliver a ready story autonomously, from drafting the story markdown to recorded scenarios and a prepared pull request
+description: Deliver a fully specified story or bug autonomously, from drafting the story markdown to recorded scenarios and a prepared pull request
 ---
 
 Load skills in this order using the Skill tool:

@@ -150,10 +150,11 @@ This workflow leverages Claude Code to automate and streamline software developm
 - **Run the whole workflow autonomously** \
   Prompt in **auto mode**: \
   `/deliver-story PROJ-123` to deliver a story from a story tracker, or \
-  `/deliver-story PROJ-123 PROJ-124` to deliver from several tickets, or \
-  `/deliver-story "feature description"` to deliver from a feature description.
+  `/deliver-story PROJ-123 PROJ-124` to deliver from several tickets.
 
-  Runs steps 1–9 with no stop for humans, for stories that are ready. It drafts the story markdown, accepting a slice split if one is proposed, and reviews it. It settles every discussion point and risk by having one subagent propose an approach backed by evidence from the codebase while a fresh subagent tries to break it. It then analyzes task dependencies, commits the story markdown as the branch's first commit, and implements the story. Finally it records the scenarios as Playwright specs, opens the pull request and prepares it for review.
+  **Important:** Only for stories and bugs that leave no product questions open. The bar is higher than for the normal workflow, as nobody is there to clarify: a story needs complete acceptance criteria, including edge cases and error handling, and a bug needs the expected behaviour, and either reliable reproduction steps or an exception with a stack trace that points to the code.
+
+  Runs steps 1–9 with no stop for humans. It drafts the story markdown, accepting a slice split if one is proposed, and reviews it. It settles technical discussion points and risks by having one subagent propose an approach backed by evidence from the codebase while a fresh subagent tries to break it. If a product question is still open, it stops before writing any code and reports the questions. It then analyzes task dependencies, commits the story markdown as the branch's first commit, and implements the story. Finally it records the scenarios as Playwright specs, opens the pull request and prepares it for review.
 
   Skips the design pull request (step 4): the team reviews the design in the final pull request instead. Its "Autonomous decisions" section lists every decision the run made and flags the ones its subagents disputed. A pull request with an unresolved blocker opens as a draft titled `[Blocked]`. It never merges.
 
