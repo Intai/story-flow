@@ -209,7 +209,7 @@ Then I should see "John" in the profile header
 And the "Name" field should show "John"
 ```
 
-### Mistake 2: Combining Multiple Behaviors
+### Mistake 2: Combining Unrelated Goals
 
 ```gherkin
 # BAD - Tests too many things
@@ -219,7 +219,7 @@ Scenario: User management
   And I delete the user
   Then everything works
 
-# GOOD - One behavior per scenario
+# GOOD - One user goal per scenario
 Scenario: FEAT-01: Create new user
   When I fill in user details and click "Create"
   Then the new user should appear in the list
@@ -228,6 +228,24 @@ Scenario: FEAT-02: Edit existing user
   Given a user "John" exists
   When I change the name to "Jane"
   Then the user should be renamed to "Jane"
+```
+
+Don't split one goal into a scenario per assertion either. Each scenario repeats the setup:
+
+```gherkin
+# BAD - Three setups to check one goal
+Scenario: FEAT-01: Name is saved
+Scenario: FEAT-02: Success message is shown
+Scenario: FEAT-03: Name survives a reload
+
+# GOOD - One user goal, checked in one run
+Scenario: FEAT-01: Update profile name
+  Given I am on the profile page
+  When I enter "Jane" in the "Name" field
+  And I click "Save"
+  Then I should see "Profile updated" message
+  When I reload the page
+  Then the "Name" field should show "Jane"
 ```
 
 ### Mistake 3: Missing Background Setup
@@ -279,7 +297,7 @@ Present this checklist for the developer to keep:
 - [ ] Data assertions (S3, API, database state)
 - [ ] `@purge-data` tag added if clean state needed
 - [ ] Background section used for shared setup
-- [ ] One behavior tested per scenario
+- [ ] One user goal from one starting state per scenario
 - [ ] Edge cases covered in separate scenarios
 
 ---
