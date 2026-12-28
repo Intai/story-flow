@@ -152,13 +152,19 @@ This workflow leverages Claude Code to automate and streamline software developm
   `/deliver-story PROJ-123` to deliver a story from a story tracker, or \
   `/deliver-story PROJ-123 PROJ-124` to deliver from several tickets.
 
-  **Important:** Only for stories and bugs that leave no product questions open. The bar is higher than for the normal workflow, as nobody is there to clarify: a story needs complete acceptance criteria, including edge cases and error handling, and a bug needs the expected behaviour, and either reliable reproduction steps or an exception with a stack trace that points to the code.
+  Runs steps 1–9 with no stop for humans, from drafting the story to a pull request prepared for review. It never merges.
 
-  Runs steps 1–9 with no stop for humans. It drafts the story markdown, accepting a slice split if one is proposed, and reviews it. It settles technical discussion points and risks by having one subagent propose an approach backed by evidence from the codebase while a fresh subagent tries to break it. If a product question is still open, it stops before writing any code and reports the questions. It then analyzes task dependencies, commits the story markdown as the branch's first commit, and implements the story. Finally it records the scenarios as Playwright specs, opens the pull request and prepares it for review.
+  **Important:** Only for tickets that leave no product questions open, as nobody is there to clarify:
+  - A story needs complete acceptance criteria, including edge cases and error handling.
+  - A bug needs the expected behaviour, and either reliable reproduction steps or an exception with a stack trace that points to the code.
 
-  Skips the design pull request (step 4): the team reviews the design in the final pull request instead. Its "Autonomous decisions" section lists every decision the run made and flags the ones its subagents disputed. A pull request with an unresolved blocker opens as a draft titled `[Blocked]`. It never merges.
+  **What to expect:**
+  - Technical discussion points and risks are settled by two subagents: one proposes an approach backed by evidence from the codebase, another tries to break it.
+  - If a product question is still open, it stops before writing any code and reports the questions.
+  - There is no design pull request (step 4). The team reviews the design in the final pull request, which lists every autonomous decision and flags the disputed ones.
+  - A pull request with an unresolved blocker opens as a draft titled `[Blocked]`.
 
-  Needs every tool listed in the prerequisites, already authenticated: the story tracker MCP, the code host CLI (e.g. `gh`) and the Playwright MCP with `BASE_URL`. To run it from a pipeline: `claude -p "/deliver-story PROJ-123" --permission-mode auto`.
+  Needs the story tracker MCP, the code host CLI (e.g. `gh`) and the Playwright MCP with `BASE_URL`, all authenticated. To run it from a pipeline: `claude -p "/deliver-story PROJ-123" --permission-mode auto`.
 
 ### Extension
 
