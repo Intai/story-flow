@@ -4,11 +4,11 @@ This workflow leverages Claude Code to automate and streamline software developm
 
 ### Prerequisite
 
-- Story readiness: The story in your story tracker (e.g. Jira, ClickUp, Azure DevOps) has been groomed, refined, and story-pointed. Acceptance criteria are clearly defined.
+- Story readiness: The story, or the set of stories that make up a larger feature, in your story tracker (e.g. Jira, ClickUp, Azure DevOps) has been groomed, refined, and story-pointed. Acceptance criteria are clearly defined for each story.
 
   > 💡 **Stories not ready yet?** Use [design-flow](plugins/design-flow) to explore product design, establish a style guide, create UI designs, and break the feature into epics and stories collaboratively with Claude before grooming.
 
-- Team alignment: All scrum team members understand the feature, including edge cases, error handling, and expected outcomes.
+- Team alignment: All scrum team members have walked through the feature and explored its edge cases, error handling, and expected outcomes together. Any gaps found are captured in the stories.
 - Tool access: Every tool your project uses is installed and logged in before you start. Tools are critical for Claude to produce reliable results: they let it read the real story, design, data, and logs instead of guessing, and verify its work against the running app.
   - MCP servers, e.g. Jira, Figma, Playwright, Sentry, Datadog, Grafana. Add to project's `.mcp.json`, then run `/mcp` to log in and verify connection status.
   - CLIs, e.g. `gh`, `glab`, `az`, `aws`, `sqlcmd`, `psql`, `mongosh`, `terraform`, `kubectl`, `docker`. Confirm each is authenticated (e.g. `gh auth status`, `az account show`).
