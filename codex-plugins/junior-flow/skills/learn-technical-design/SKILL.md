@@ -93,17 +93,17 @@ Present the concrete benefits:
 
 Without design review:
 ```
-Developer spends 3 days implementing Feature X
+The agent implements Feature X in one run
+  → The team spends hours reviewing it
   → Code review reveals a simpler approach exists
-  → 3 days of work discarded
-  → Rework begins
+  → The implementation and the review are both redone
 ```
 
 With design review:
 ```
-Developer spends 2 hours writing design PR
+The team reviews a short design PR
   → Team suggests simpler approach
-  → 2 hours adjusted
+  → The story markdown is updated
   → Implementation proceeds correctly
 ```
 
@@ -119,8 +119,8 @@ Developer spends 2 hours writing design PR
 **Paradox:** Adding a "planning step" actually speeds up delivery.
 
 ```
-Without planning:   [3 days coding] + [2 days rework] = 5 days
-With planning:      [2 hours design] + [2 days coding] = 2.25 days
+Without planning:   implement → review → wrong approach → redesign → implement → review again → QA
+With planning:      design review → implement → review → QA
 ```
 
 ### 4. Knowledge Sharing
@@ -213,7 +213,7 @@ Present each mistake with correction:
 # GOOD - Actionable detail
 ## Tasks
 1. Create AuthService class with login/logout methods
-2. Add JWT token storage in localStorage
+2. Keep the JWT access token in memory and the refresh token in an httpOnly cookie
 3. Create ProtectedRoute component wrapper
 4. Update Header to show user email when logged in
 ```
